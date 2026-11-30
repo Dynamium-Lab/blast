@@ -95,6 +95,11 @@ examples/                example_01 to example_04; ICRA2026/ (paper experiments)
   `BLAST_MAX_JOINTS` and `BLAST_MAX_CAPSULES` override them; they are not CMake options and the `blast` target does not
   propagate them. Define them identically for every translation unit that includes Blast, or the array sizes differ
   between units (an ODR violation). Loops must stop at `n_joints`, not at `MAX_JOINTS`.
+- `BLAST_SKIP_DENSE_VALIDATION` (default `0`, set in `blast_math.hpp`) compiles out the dense validation of every
+  `optimize_*_impl` in `blast/optimization/optimization.hpp`. Each impl has both branches, and a change to one usually
+  needs the same change in the other. `test_skip_dense_validation` builds `test_dense_validation.cpp` with the macro set
+  to `1`, so CI compiles and runs both. Like `BLAST_MAX_JOINTS`, it is not a CMake option and must be identical in
+  every translation unit.
 - Do not modify `blast/extern/`. `NLOPT_LUKSAN` is forced off so that the compiled NLopt, and therefore Blast, stays
   outside the LGPL. Never re-enable it.
 - The UR5e is defined in C++ by `make_UR5e()` in `blast/manipulator/UR5e.hpp`, and again, value for value, in
