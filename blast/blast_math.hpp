@@ -30,6 +30,11 @@ using real = float;
 #endif
 static_assert(sizeof(real) == BLAST_SIZEOF_REAL);
 
+// Blast validates all trajectories at dense sampling by default unless BLAST_SKIP_DENSE_VALIDATION is set to 1 (true)
+#ifndef BLAST_SKIP_DENSE_VALIDATION
+#define BLAST_SKIP_DENSE_VALIDATION 0
+#endif
+
 
 // Constants
 constexpr u32  ALIGN         = 64;

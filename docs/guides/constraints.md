@@ -119,6 +119,39 @@ A solve is reported as a success only if the output trajectory (every `output_st
 geometry. The solver only sees its constraint points; this check also covers the trajectory
 between them.
 
+### Skipping the dense check
+
+The dense check evaluates every constraint at every output sample after each solve, so its cost
+grows with the trajectory's duration. Define `BLAST_SKIP_DENSE_VALIDATION` to `1` to compile it
+out:
+
+```cmake
+target_compile_definitions(my_app PRIVATE BLAST_SKIP_DENSE_VALIDATION=1)
+```
+
+or `-DBLAST_SKIP_DENSE_VALIDATION=1` on the compiler command line, or
+`#define BLAST_SKIP_DENSE_VALIDATION 1` before the first `#include <blast>`. It defaults to `0`
+(check enabled). It is a preprocessor macro, not a CMake option, and the `blast` target does not
+propagate it.
+
+With the check skipped:
+
+- `result.success` rests on the solver's own constraint points alone, evaluated against the
+  tightened limits. The trajectory between those points, and the true limits, are not checked,
+  so a successful result can violate a limit or touch an obstacle between constraint points.
+- `result.success_false` is always `false`, and `max_constraint_more_points_value` and
+  `max_constraint_more_points_idx` stay `0`.
+- `result.trajectory` is unchanged: sampled every `output_steps_ms`, with the duration rounded
+  up to a whole number of steps.
+
+Skip the check only when something downstream validates the trajectory, or when the constraint
+points are dense enough for your margins (raise `n_eval_points`, keep `collision_buffer` and
+`success_tolerance` conservative).
+
+Like `BLAST_MAX_JOINTS`, define it identically in every translation unit that includes Blast:
+the optimizer is inline, and two definitions of it in one program are an ODR violation. The
+Python bindings are always built with the check enabled.
+
 Velocity, acceleration, torque, and tool speed do not need this exception: a stop-to-stop task
 starts and ends at rest, so the endpoint values for those constraints are zero, well within any
 tightened limit.

@@ -97,6 +97,8 @@ set(TESTS
         test_gradients_with_segments optimization/test_gradients_with_segments.cpp
         test_decision_bounds optimization/test_decision_bounds.cpp
         test_initial_guess_from_path optimization/test_initial_guess_from_path.cpp
+        test_dense_validation optimization/test_dense_validation.cpp
+        test_skip_dense_validation optimization/test_dense_validation.cpp # BLAST_SKIP_DENSE_VALIDATION=1, set below
 
         # Math
         test_math_matrix math/test_matrix.cpp
@@ -131,3 +133,6 @@ while (TESTS)
     list(POP_FRONT TESTS source_file)
     add_blast_target(${target_name} ${source_file} "TEST")
 endwhile ()
+
+# Same source as test_dense_validation, built with the dense validation compiled out.
+target_compile_definitions(test_skip_dense_validation PRIVATE BLAST_SKIP_DENSE_VALIDATION=1)
