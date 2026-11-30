@@ -58,7 +58,7 @@ void check_successful_result(const Result& result, const Optimization& opt, u32 
 
 TEST_CASE("dense validation: successful result for each method", "[Optimization][DenseValidation]") {
   // The point-based methods share one validation block, so baseline stands for them.
-  const auto method = GENERATE(OptimizationMethod::with_segments, OptimizationMethod::baseline);
+  const auto method          = GENERATE(OptimizationMethod::with_segments, OptimizationMethod::baseline);
   const u32  output_steps_ms = GENERATE(1u, 4u);
   CAPTURE((int) method, output_steps_ms);
 
