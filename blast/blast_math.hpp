@@ -30,6 +30,11 @@ using real = float;
 #endif
 static_assert(sizeof(real) == BLAST_SIZEOF_REAL);
 
+// Blast validates all trajectories at 1 ms by default unless BLAST_SKIP_DENSE_VALIDATION is set to 0
+#ifndef BLAST_SKIP_DENSE_VALIDATION
+#define BLAST_SKIP_DENSE_VALIDATION 0
+#endif
+
 
 // Constants
 constexpr u32  ALIGN         = 64;

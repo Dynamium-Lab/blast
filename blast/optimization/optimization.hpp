@@ -556,6 +556,7 @@ inline Result optimize_baseline_impl(Optimization* opt, u32 output_steps_ms = 1 
     }
 
     {
+#if BLAST_SKIP_DENSE_VALIDATION == 0
 #if BLAST_TRACE_LEVEL >= 1
       PROFILE_SCOPE("Solution validation (more points)");
 #endif
@@ -585,6 +586,7 @@ inline Result optimize_baseline_impl(Optimization* opt, u32 output_steps_ms = 1 
       } else if (opt->guess.type != Guess::random && try_count == 0) {
         opt->guess.type = Guess::random;
       }
+#endif
     }
 #if BLAST_TRACE_LEVEL >= 1
     FrameMark;
@@ -829,6 +831,7 @@ inline Result optimize_with_segments_impl(Optimization* opt, u32 output_steps_ms
     }
 
     {
+#if BLAST_SKIP_DENSE_VALIDATION == 0
 #if BLAST_TRACE_LEVEL >= 1
       PROFILE_SCOPE("Solution validation (more points)");
 #endif
@@ -858,6 +861,7 @@ inline Result optimize_with_segments_impl(Optimization* opt, u32 output_steps_ms
       } else if (opt->guess.type != Guess::random && try_count == 0) {
         opt->guess.type = Guess::random;
       }
+#endif
     }
 #if BLAST_TRACE_LEVEL >= 1
     FrameMark;
@@ -1024,6 +1028,7 @@ inline Result optimize_with_broadphase_impl(Optimization* opt, u32 output_steps_
     }
 
     {
+#if BLAST_SKIP_DENSE_VALIDATION == 0
 #if BLAST_TRACE_LEVEL >= 1
       PROFILE_SCOPE("Solution validation (more points)");
 #endif
@@ -1053,6 +1058,7 @@ inline Result optimize_with_broadphase_impl(Optimization* opt, u32 output_steps_
       } else if (opt->guess.type != Guess::random && try_count == 0) {
         opt->guess.type = Guess::random;
       }
+#endif
     }
 #if BLAST_TRACE_LEVEL >= 1
     FrameMark;
@@ -1219,6 +1225,7 @@ inline Result optimize_with_double_broadphase_impl(Optimization* opt, u32 output
     }
 
     {
+#if BLAST_SKIP_DENSE_VALIDATION == 0
 #if BLAST_TRACE_LEVEL >= 1
       PROFILE_SCOPE("Solution validation (more points)");
 #endif
@@ -1248,6 +1255,7 @@ inline Result optimize_with_double_broadphase_impl(Optimization* opt, u32 output
       } else if (opt->guess.type != Guess::random && try_count == 0) {
         opt->guess.type = Guess::random;
       }
+#endif
     }
 #if BLAST_TRACE_LEVEL >= 1
     FrameMark;
@@ -1412,6 +1420,7 @@ inline Result optimize_with_analytical_pva_impl(Optimization* opt, u32 output_st
     }
 
     {
+#if BLAST_SKIP_DENSE_VALIDATION == 0
 #if BLAST_TRACE_LEVEL >= 1
       PROFILE_SCOPE("Solution validation (more points)");
 #endif
@@ -1441,6 +1450,7 @@ inline Result optimize_with_analytical_pva_impl(Optimization* opt, u32 output_st
       } else if (opt->guess.type != Guess::random && try_count == 0) {
         opt->guess.type = Guess::random;
       }
+#endif
     }
 #if BLAST_TRACE_LEVEL >= 1
     FrameMark;
@@ -1603,6 +1613,7 @@ inline Result optimize_with_analytical_dynamics_impl(Optimization* opt, u32 outp
     }
 
     {
+#if BLAST_SKIP_DENSE_VALIDATION == 0
 #if BLAST_TRACE_LEVEL >= 1
       PROFILE_SCOPE("Solution validation (more points)");
 #endif
@@ -1632,6 +1643,7 @@ inline Result optimize_with_analytical_dynamics_impl(Optimization* opt, u32 outp
       } else if (opt->guess.type != Guess::random && try_count == 0) {
         opt->guess.type = Guess::random;
       }
+#endif
     }
 #if BLAST_TRACE_LEVEL >= 1
     FrameMark;
