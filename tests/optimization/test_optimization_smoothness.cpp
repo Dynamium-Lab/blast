@@ -6,7 +6,7 @@
 //      joint acceleration while preserving the stage-1 duration. Two
 //      strategies are compared:
 //        2a. Duration stays a decision variable, bounded by a
-//            max-duration constraint.
+//            max-duration custom constraint with 2% of slack.
 //        2b. Duration is removed from the decision vector and fixed
 //            to the stage-1 optimum (SmoothnessOptimization).
 //
@@ -80,11 +80,13 @@ static ObjectiveFn objective_fn(SecondaryObjective o) {
 
 // -------------------------------------------------------------------------
 // Stage-2a constraint: trajectory duration <= maximum duration.
-// Constraint convention: returned value must be <= 0.
+// Constraint convention: returned value must be <= 0. Relative to the cap:
+// custom constraints are shifted by success_tolerance during the solve, so
+// the value must be on a scale where that tolerance (1%) is a sensible margin.
 // -------------------------------------------------------------------------
 Array constraint_max_duration(Optimization* opt, Array* x) {
   const auto* max_duration = static_cast<const real*>(opt->custom_data);
-  return Array(1, x->back() - *max_duration);
+  return Array(1, (x->back() - *max_duration) / *max_duration);
 }
 
 // -------------------------------------------------------------------------
@@ -384,15 +386,14 @@ TEST_CASE("Smoothness optimization test + benchmark", "[Optimization]") {
   // Step 2 — Primary optimization: minimize trajectory duration.
   // -----------------------------------------------------------------------
   opt.objective.time_weight = 1;
+  opt.guess.type            = Guess::straight_line; // deterministic; the default random guess does not always converge here
 
   std::cout << "Stage 1: minimizing trajectory duration...\n";
 
   Result time_result = optimize(&opt);
   report("Time-optimal", time_result);
-
-  if (!time_result.success || time_result.x.is_empty()) {
-    std::cerr << "Stage 1 failed; cannot proceed to stage 2.\n";
-  }
+  REQUIRE(time_result.success);
+  REQUIRE(!time_result.x.is_empty());
 
   const real optimal_duration = time_result.x.back();
   std::cout << "    Optimal duration (s): " << optimal_duration << '\n';
@@ -411,12 +412,15 @@ TEST_CASE("Smoothness optimization test + benchmark", "[Optimization]") {
   smooth_base.objective.time_weight = 0;
   smooth_base.objective.add_custom_objective(secondary_fn, 1);
 
-  // 2a: duration free but bounded by the stage-1 optimum.
+  // 2a: duration free but bounded by the stage-1 optimum plus 2% of slack.
+  // A cap exactly at the optimum is infeasible: the stage-1 duration is
+  // already the fastest feasible one, and the tightening asks for T to be 1%
+  // below the cap.
   // The referenced value must remain alive throughout optimize().
   Optimization opt_bounded  = smooth_base;
-  const real   max_duration = optimal_duration;
+  const real   max_duration = optimal_duration * (1 + 2 * opt.success_tolerance);
   opt_bounded.custom_data   = const_cast<real*>(&max_duration);
-  opt_bounded.constraints.add_constraint(constraint_max_duration, 1);
+  opt_bounded.constraints.add_global_constraint(constraint_max_duration, 1);
 
   // 2b: duration removed from the decision vector, fixed to the optimum.
   SmoothnessOptimization opt_fixed(smooth_base, optimal_duration);
@@ -448,6 +452,7 @@ TEST_CASE("Smoothness optimization test + benchmark", "[Optimization]") {
 
   const auto print_refined = [&](const char* name, Result& r) {
     std::cout << name << ":\n";
+    CHECK(r.success);
     if (!r.success || r.x.is_empty()) {
       std::cout << "  failed\n";
       return;
@@ -463,4 +468,6 @@ TEST_CASE("Smoothness optimization test + benchmark", "[Optimization]") {
 
   print_refined("Bounded duration", bounded_result);
   print_refined("Fixed duration", fixed_result);
+  if (bounded_result.success)
+    CHECK(bounded_result.x.back() <= max_duration);
 }

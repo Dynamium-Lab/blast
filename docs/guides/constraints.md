@@ -117,6 +117,17 @@ constraints evaluated at every validation sample. Write the values on a scale wh
 `success_tolerance` is a sensible margin (for example divide by the limit, as the built-in
 constraints do).
 
+```{note}
+This shift is new, and it also applies to constraints registered with the deprecated
+`add_constraint`. The shift is `success_tolerance` in the constraint's own units, so for
+values that are not normalized it is an arbitrary margin: `x->back() - max_duration`
+(seconds) with the default tolerance now asks for a duration 0.01 s below the cap. A
+constraint that can only be met at its boundary, such as a duration cap set exactly at the
+time-optimal duration, can no longer succeed: leave some slack (the two-stage example uses
+`(T - cap) / cap` with a cap 2% above the optimum) or, to keep the duration fixed, pin it with
+`min_duration = max_duration`.
+```
+
 ## Feasibility: `success_tolerance` and `collision_buffer`
 
 `success_tolerance` sets the relative constraint-violation threshold below which a
