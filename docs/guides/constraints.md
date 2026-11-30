@@ -95,7 +95,8 @@ opt.constraints.add_global_constraint(duration_cap, /*n_values=*/1);
 ```
 
 `x` is the decision vector: the free control points, joint by joint, then the duration
-`x->back()`. A global constraint may call `opt->bspline.compute_trajectory(*x, opt->task)`.
+`x->back()`. When the function is called, `opt->bspline.traj` holds the trajectory at `x`
+(including the perturbed `x` of the finite differences), so it can read it directly.
 (`add_constraint` is the former name of `add_global_constraint`.)
 
 Where they go in the constraint vector:

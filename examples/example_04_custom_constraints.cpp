@@ -122,9 +122,9 @@ using ObjectiveFn = real (*)(Optimization*, Array*, Array*);
 //
 //   - Global: Array(Optimization* opt, Array* x), evaluated once per
 //     trajectory. Use it for properties of the whole trajectory (duration,
-//     an integral, ...). The function may be called within a gradient's
-//     finite difference evaluation, which means this function cannot assume
-//     the trajectory has already been computed.
+//     an integral, ...). When it is called, opt->bspline.traj holds the
+//     trajectory at x, also within a gradient's finite difference evaluation,
+//     so it can read the samples without recomputing them.
 //     Registered with constraints.add_global_constraint(fn, n).
 //
 //   - Per point: Array(Optimization* opt, Array* x, ManipulatorTempData* state,

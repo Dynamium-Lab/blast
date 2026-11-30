@@ -22,8 +22,10 @@ struct Guess;
  *
  * Called with the problem and the decision vector x (free control points, then the duration
  * x->back()). Returns the constraint values, each satisfied when <= 0; the size must match the
- * count given to ConstraintSelection::add_global_constraint. The function may call
- * opt->bspline.compute_trajectory(*x, opt->task). Gradients are taken by forward finite differences.
+ * count given to ConstraintSelection::add_global_constraint. opt->bspline.traj holds the
+ * trajectory at x whenever the function is called, including the perturbed x of the finite
+ * differences, so it need not recompute it (recomputing is harmless). Gradients are taken by
+ * forward finite differences.
  */
 using GlobalConstraintFunction = Array (*)(Optimization* opt, Array* x);
 
