@@ -130,11 +130,10 @@ using ObjectiveFn = real (*)(Optimization*, Array*, Array*);
 //   - Per point: Array(Optimization* opt, Array* x, ManipulatorTempData* state,
 //     u32 point), evaluated at every B-spline sample. Use it for properties
 //     that must hold all along the trajectory. `state` holds the sample's
-//     forward kinematics (state->p_j: joint positions in space, the last one
-//     being the tool), collision model and joint efforts; the sample's joint
-//     positions, velocities and accelerations are
-//     opt->bspline.traj.pos/vel/acc.col(point). It does not require recompute
-//     of the trajectory.
+//     forward kinematics (state->p_j: joint positions in space), collision
+//     model and joint efforts; the sample's joint positions, velocities and
+//     accelerations are opt->bspline.traj.pos/vel/acc.col(point). It does not
+//     require recompute of the trajectory.
 //     Registered with constraints.add_point_constraint(fn, n).
 
 //     For example, to keep the tool above 0.2 m:
