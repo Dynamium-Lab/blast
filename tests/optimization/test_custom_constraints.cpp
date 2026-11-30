@@ -57,6 +57,17 @@ static Array global_mix(Optimization* opt, Array* x) {
   return values;
 }
 
+// Reads the trajectory without recomputing it: relies on opt->bspline.traj holding the trajectory
+// at x, also for the perturbed x of the finite differences.
+static Array global_reads_trajectory(Optimization* opt, Array* x) {
+  (void) x;
+  const auto& traj = opt->bspline.traj;
+  real        sum  = 0;
+  for (u32 entry = 0; entry < traj.acc.size; entry++)
+    sum += traj.acc.data[entry] * traj.acc.data[entry];
+  return Array(1, (real) 1e-5 * sum - 1);
+}
+
 // Binding constraints for the solves; the limits come through custom_data.
 struct Limits {
   real joint_0_speed = 0;
@@ -98,9 +109,14 @@ static const char* method_name(OptimizationMethod method) {
   return "?";
 }
 
+// Which global constraints a test problem registers. global_mix recomputes the trajectory itself, so
+// it would hide a stale opt->bspline.traj from global_reads_trajectory if registered before it, and
+// any global constraint makes the gradient end with a trajectory recompute.
+enum class Globals { mix_and_reader, reader_only, none };
+
 // Every built-in constraint on (the analytical gradient fills assume all their rows exist), a few
 // spheres, and the custom constraints under test.
-static Optimization make_problem(OptimizationMethod method) {
+static Optimization make_problem(OptimizationMethod method, Globals globals = Globals::mix_and_reader) {
   World world;
   world.add_sphere(Vec3{(real) 0.35, (real) 0.25, (real) 0.45}, (real) 0.08);
   world.add_sphere(Vec3{-(real) 0.2, (real) 0.45, (real) 0.30}, (real) 0.06);
@@ -114,7 +130,10 @@ static Optimization make_problem(OptimizationMethod method) {
   selection.self_collisions = selection.external_collisions = true;
   selection.add_point_constraint(point_mix, 4);
   selection.add_point_constraint(point_tool_x, 1);
-  selection.add_global_constraint(global_mix, 2);
+  if (globals == Globals::mix_and_reader)
+    selection.add_global_constraint(global_mix, 2);
+  if (globals != Globals::none)
+    selection.add_global_constraint(global_reads_trajectory, 1);
   if (is_segment_based(method)) {
     initialize_optimization_with_segments(&opt);
     n_con_with_segments(&opt);
@@ -222,10 +241,10 @@ TEST_CASE("custom constraints: registration and counts", "[Optimization][Custom]
       n_con_with_segments(&builtin);
       const u32 n_segments = opt.bspline.n_ctrl - opt.bspline.degree;
       CHECK(opt.constraints.n_constraints_per_segment == builtin.constraints.n_constraints_per_segment + 5);
-      CHECK(opt.constraints.n_constraints == builtin.constraints.n_constraints + n_segments * 5 + 2);
+      CHECK(opt.constraints.n_constraints == builtin.constraints.n_constraints + n_segments * 5 + 3);
     } else {
       n_con(&builtin);
-      CHECK(opt.constraints.n_constraints == builtin.constraints.n_constraints + opt.bspline.n_points * 5 + 2);
+      CHECK(opt.constraints.n_constraints == builtin.constraints.n_constraints + opt.bspline.n_points * 5 + 3);
     }
   }
 }
@@ -258,8 +277,11 @@ TEST_CASE("custom constraints: values and layout in every method", "[Optimizatio
     }
     Array       x_copy = x;
     const Array global = global_mix(&reference, &x_copy);
-    CHECK(constraints[rows[rows.size() - 2]] == Approx(global[0]).margin(test::abs_tol));
-    CHECK(constraints[rows[rows.size() - 1]] == Approx(global[1]).margin(test::abs_tol));
+    reference.bspline.compute_trajectory(x, reference.task);
+    const Array reads = global_reads_trajectory(&reference, &x_copy);
+    CHECK(constraints[rows[rows.size() - 3]] == Approx(global[0]).margin(test::abs_tol));
+    CHECK(constraints[rows[rows.size() - 2]] == Approx(global[1]).margin(test::abs_tol));
+    CHECK(constraints[rows[rows.size() - 1]] == Approx(reads[0]).margin(test::abs_tol));
 
     // the tightening shift moves every custom row, and nothing else
     Array shifted(opt.constraints.n_constraints);
@@ -279,13 +301,15 @@ TEST_CASE("custom constraints: values and layout in every method", "[Optimizatio
 }
 
 TEST_CASE("custom constraints: gradients match finite differences in every method", "[Optimization][Custom]") {
+  for (auto globals: {Globals::mix_and_reader, Globals::reader_only})
   for (auto method: all_methods) {
-    INFO(method_name(method));
-    Optimization opt  = make_problem(method);
+    INFO(method_name(method) << (globals == Globals::reader_only ? ", only the trajectory-reading global constraint" : ""));
+    Optimization opt  = make_problem(method, globals);
     const u32    m    = opt.constraints.n_constraints;
     const auto   rows = custom_rows(opt, method);
     std::mt19937 random_engine(7);
-    int          mismatched = 0, checked = 0;
+    const u32    first_global_row = m - opt.constraints.n_global_constraint_values();
+    int          mismatched = 0, checked = 0, mismatched_global = 0;
     for (int trial = 0; trial < 4; trial++) {
       const Array x = random_x(opt, random_engine, trial);
       const u32   n = x.size;
@@ -303,14 +327,17 @@ TEST_CASE("custom constraints: gradients match finite differences in every metho
         for (auto row: rows) {
           const real finite_difference = (constraints_plus[row] - constraints_minus[row]) / (2 * step);
           // Segment rows are a max over samples: where the argmax switches inside +/-step the finite
-          // difference mixes two pieces, so allow a few.
-          mismatched += std::abs(gradient[row * n + variable] - finite_difference) > finite_difference_tolerance * (std::abs(finite_difference) + finite_difference_tolerance);
+          // difference mixes two pieces, so allow a few. Global rows are smooth: allow none.
+          const bool mismatch = std::abs(gradient[row * n + variable] - finite_difference) > finite_difference_tolerance * (std::abs(finite_difference) + finite_difference_tolerance);
+          mismatched += mismatch;
+          mismatched_global += mismatch && row >= first_global_row;
           checked++;
         }
       }
     }
-    INFO("mismatching entries: " << mismatched << "/" << checked);
+    INFO("mismatching entries: " << mismatched << "/" << checked << ", in global rows: " << mismatched_global);
     CHECK(mismatched <= checked / 500);
+    CHECK(mismatched_global == 0);
   }
 }
 
@@ -366,5 +393,29 @@ TEST_CASE("custom constraints are enforced by every method", "[Optimization][Cus
       CHECK(result.x.back() >= limits.min_duration);
       CHECK(result.x.back() <= limits.min_duration * (real) 1.05); // the time objective pushes it to the bound
     }
+  }
+}
+
+TEST_CASE("custom constraints: the trajectory is left at x after a gradient evaluation", "[Optimization][Custom]") {
+  // The finite differences perturb opt.bspline.traj in place; every method must restore it. No
+  // global constraint: their gradient ends with a recompute, which would hide a missing restore.
+  std::mt19937 random_engine(11);
+  for (auto method: all_methods) {
+    INFO(method_name(method));
+    Optimization opt = make_problem(method, Globals::none);
+    const Array  x   = random_x(opt, random_engine, 2);
+    Array        constraints(opt.constraints.n_constraints), gradient(opt.constraints.n_constraints * x.size);
+    evaluate(method, opt, x, constraints, gradient.data);
+
+    Optimization reference = opt;
+    reference.bspline.compute_trajectory(x, reference.task);
+    const auto& traj     = opt.bspline.traj;
+    const auto& expected = reference.bspline.traj;
+    int         wrong    = 0;
+    for (u32 entry = 0; entry < expected.pos.size; entry++)
+      wrong += traj.pos.data[entry] != expected.pos.data[entry] || traj.vel.data[entry] != expected.vel.data[entry] || traj.acc.data[entry] != expected.acc.data[entry];
+    for (u32 point = 0; point < expected.t.size; point++)
+      wrong += traj.t[point] != expected.t[point];
+    CHECK(wrong == 0);
   }
 }

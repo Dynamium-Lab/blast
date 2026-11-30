@@ -145,7 +145,13 @@ inline void point_constraints_gradient(Optimization& opt, const Array& x, u32 po
   {
     const int  variable = x_len - 1;
     const real T_plus   = T + eps;
-    Array      pos(traj.pos.col(point)), vel(traj.vel.col(point)), acc(traj.acc.col(point)); // copies, for the restore
+    // Explicit copies, for the restore: col() returns an alias into traj, and Array a(m.col(i)) keeps it.
+    Array pos(n_joints), vel(n_joints), acc(n_joints);
+    for (int joint = 0; joint < n_joints; joint++) {
+      pos[joint] = traj.pos(joint, point);
+      vel[joint] = traj.vel(joint, point);
+      acc[joint] = traj.acc(joint, point);
+    }
     const real t  = traj.t[point];
     auto       bp = opt.bspline.basis_p.col(point);
     auto       bv = opt.bspline.basis_v.col(point);
@@ -185,7 +191,8 @@ inline Matrix control_points_at_perturbed_duration(const Optimization& opt, cons
 /**
  * @brief Forward finite-difference gradient of the global constraints w.r.t. every variable.
  *
- * Recomputes the trajectory at x afterwards, since a global constraint may recompute it.
+ * Each perturbed evaluation sees opt.bspline.traj at its x_plus, as GlobalConstraintFunction
+ * promises; the trajectory at x is restored afterwards.
  * @param values  Global constraint values at x.
  * @param fill(row, variable, derivative)  Called for every derivative, row in [0, n_global_constraint_values()).
  */
@@ -200,6 +207,7 @@ inline void global_constraints_gradient(Optimization& opt, const Array& x, const
   Array          values_plus(n_values);
   for (u32 variable = 0; variable < x.size; variable++) {
     x_plus[variable] += eps;
+    opt.bspline.compute_trajectory(x_plus, opt.task);
     evaluate_global_constraints(opt, x_plus, values_plus.data);
     for (u32 row = 0; row < n_values; row++)
       fill(row, variable, (values_plus[row] - values[row]) / eps);
@@ -2717,6 +2725,7 @@ inline blast_fn void nlopt_constraints(unsigned m, real* result, unsigned x_len,
       for (u32 i = 0; i < m; i++)
         grad[i * x_len + j] = (r_plus[i] - result[i]) / eps;
     }
+    opt->bspline.compute_trajectory(xv, opt->task); // the finite differences leave it at the last perturbed x
     if (opt->constraints.collect_x_each_iteration) {
       opt->constraints.x_list.push_back(xv);
     }
