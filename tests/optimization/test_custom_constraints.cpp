@@ -112,7 +112,9 @@ static const char* method_name(OptimizationMethod method) {
 // Which global constraints a test problem registers. global_mix recomputes the trajectory itself, so
 // it would hide a stale opt->bspline.traj from global_reads_trajectory if registered before it, and
 // any global constraint makes the gradient end with a trajectory recompute.
-enum class Globals { mix_and_reader, reader_only, none };
+enum class Globals { mix_and_reader,
+                     reader_only,
+                     none };
 
 // Every built-in constraint on (the analytical gradient fills assume all their rows exist), a few
 // spheres, and the custom constraints under test.
@@ -302,43 +304,43 @@ TEST_CASE("custom constraints: values and layout in every method", "[Optimizatio
 
 TEST_CASE("custom constraints: gradients match finite differences in every method", "[Optimization][Custom]") {
   for (auto globals: {Globals::mix_and_reader, Globals::reader_only})
-  for (auto method: all_methods) {
-    INFO(method_name(method) << (globals == Globals::reader_only ? ", only the trajectory-reading global constraint" : ""));
-    Optimization opt  = make_problem(method, globals);
-    const u32    m    = opt.constraints.n_constraints;
-    const auto   rows = custom_rows(opt, method);
-    std::mt19937 random_engine(7);
-    const u32    first_global_row = m - opt.constraints.n_global_constraint_values();
-    int          mismatched = 0, checked = 0, mismatched_global = 0;
-    for (int trial = 0; trial < 4; trial++) {
-      const Array x = random_x(opt, random_engine, trial);
-      const u32   n = x.size;
-      Array       constraints(m), gradient(m * n);
-      evaluate(method, opt, x, constraints, gradient.data);
-      for (u32 variable = 0; variable < n; variable++) {
-        const real step    = (variable + 1 == n) ? finite_difference_step * x[variable] : finite_difference_step;
-        Array      x_plus  = x;
-        Array      x_minus = x;
-        x_plus[variable] += step;
-        x_minus[variable] -= step;
-        Array constraints_plus(m), constraints_minus(m);
-        evaluate(method, opt, x_plus, constraints_plus, nullptr);
-        evaluate(method, opt, x_minus, constraints_minus, nullptr);
-        for (auto row: rows) {
-          const real finite_difference = (constraints_plus[row] - constraints_minus[row]) / (2 * step);
-          // Segment rows are a max over samples: where the argmax switches inside +/-step the finite
-          // difference mixes two pieces, so allow a few. Global rows are smooth: allow none.
-          const bool mismatch = std::abs(gradient[row * n + variable] - finite_difference) > finite_difference_tolerance * (std::abs(finite_difference) + finite_difference_tolerance);
-          mismatched += mismatch;
-          mismatched_global += mismatch && row >= first_global_row;
-          checked++;
+    for (auto method: all_methods) {
+      INFO(method_name(method) << (globals == Globals::reader_only ? ", only the trajectory-reading global constraint" : ""));
+      Optimization opt  = make_problem(method, globals);
+      const u32    m    = opt.constraints.n_constraints;
+      const auto   rows = custom_rows(opt, method);
+      std::mt19937 random_engine(7);
+      const u32    first_global_row = m - opt.constraints.n_global_constraint_values();
+      int          mismatched = 0, checked = 0, mismatched_global = 0;
+      for (int trial = 0; trial < 4; trial++) {
+        const Array x = random_x(opt, random_engine, trial);
+        const u32   n = x.size;
+        Array       constraints(m), gradient(m * n);
+        evaluate(method, opt, x, constraints, gradient.data);
+        for (u32 variable = 0; variable < n; variable++) {
+          const real step    = (variable + 1 == n) ? finite_difference_step * x[variable] : finite_difference_step;
+          Array      x_plus  = x;
+          Array      x_minus = x;
+          x_plus[variable] += step;
+          x_minus[variable] -= step;
+          Array constraints_plus(m), constraints_minus(m);
+          evaluate(method, opt, x_plus, constraints_plus, nullptr);
+          evaluate(method, opt, x_minus, constraints_minus, nullptr);
+          for (auto row: rows) {
+            const real finite_difference = (constraints_plus[row] - constraints_minus[row]) / (2 * step);
+            // Segment rows are a max over samples: where the argmax switches inside +/-step the finite
+            // difference mixes two pieces, so allow a few. Global rows are smooth: allow none.
+            const bool mismatch = std::abs(gradient[row * n + variable] - finite_difference) > finite_difference_tolerance * (std::abs(finite_difference) + finite_difference_tolerance);
+            mismatched += mismatch;
+            mismatched_global += mismatch && row >= first_global_row;
+            checked++;
+          }
         }
       }
+      INFO("mismatching entries: " << mismatched << "/" << checked << ", in global rows: " << mismatched_global);
+      CHECK(mismatched <= checked / 500);
+      CHECK(mismatched_global == 0);
     }
-    INFO("mismatching entries: " << mismatched << "/" << checked << ", in global rows: " << mismatched_global);
-    CHECK(mismatched <= checked / 500);
-    CHECK(mismatched_global == 0);
-  }
 }
 
 TEST_CASE("custom constraints are enforced by every method", "[Optimization][Custom]") {
