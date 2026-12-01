@@ -633,11 +633,11 @@ TEST_CASE("Benchmark - Broadphase vs Blast (min_dist computation + only static o
 
   // std::cout << worlds[rand_int(gen)].second << std::endl;
 
-  const int                                 n_capsules       = 20;
-  const int                                 point_in_segment = 0;
-  Array                                     max_col_constraints(n_capsules, -INF_REAL);
-  std::array<CollisionEntities, n_capsules> max_collision_entities{};
-  std::array<Capsule, n_capsules>           capsule_list{};
+  const int                                n_capsules       = 20;
+  const int                                point_in_segment = 0;
+  Array                                    max_col_constraints(n_capsules, -INF_REAL);
+  std::array<CollisionWitness, n_capsules> max_collision_entities{};
+  std::array<Capsule, n_capsules>          capsule_list{};
   for (int i = 0; i < capsule_list.size(); i++) {
     capsule_list[i] = capsules[i];
   }
@@ -656,7 +656,7 @@ TEST_CASE("Benchmark - Broadphase vs Blast (min_dist computation + only static o
       dist_min           = INF_REAL;
       const auto capsule = capsule_list[capsule_id];
 
-      CollisionEntities collision_objects{};
+      CollisionWitness collision_objects{};
 
       // check against boxes
       int count = 0;
@@ -664,8 +664,8 @@ TEST_CASE("Benchmark - Broadphase vs Blast (min_dist computation + only static o
         if (const auto dist = distance(capsule, box);
             dist < dist_min) {
           dist_min                            = dist;
-          collision_objects.other_object_type = CollisionObjectType::box;
-          collision_objects.box               = box;
+          collision_objects.other_object.type = CollisionObjectType::box;
+          collision_objects.other_object.box  = box;
           collision_objects.point_in_segment  = point_in_segment;
         }
         count++;
@@ -676,10 +676,10 @@ TEST_CASE("Benchmark - Broadphase vs Blast (min_dist computation + only static o
       for (const auto caps: world.capsules) {
         if (const auto dist = distance(capsule, caps);
             dist < dist_min) {
-          dist_min                            = dist;
-          collision_objects.other_object_type = CollisionObjectType::capsule;
-          collision_objects.capsule           = capsule;
-          collision_objects.point_in_segment  = point_in_segment;
+          dist_min                               = dist;
+          collision_objects.other_object.type    = CollisionObjectType::capsule;
+          collision_objects.other_object.capsule = capsule;
+          collision_objects.point_in_segment     = point_in_segment;
         }
         count++;
       }
@@ -689,10 +689,10 @@ TEST_CASE("Benchmark - Broadphase vs Blast (min_dist computation + only static o
       for (const auto sphere: world.spheres) {
         if (const auto dist = distance(capsule, sphere);
             dist < dist_min) {
-          dist_min                            = dist;
-          collision_objects.other_object_type = CollisionObjectType::sphere;
-          collision_objects.sphere            = sphere;
-          collision_objects.point_in_segment  = point_in_segment;
+          dist_min                              = dist;
+          collision_objects.other_object.type   = CollisionObjectType::sphere;
+          collision_objects.other_object.sphere = sphere;
+          collision_objects.point_in_segment    = point_in_segment;
         }
         count++;
       }
@@ -707,9 +707,9 @@ TEST_CASE("Benchmark - Broadphase vs Blast (min_dist computation + only static o
   };
 
   // broadphase benchmark
-  real              dist_min_broadphase;
-  CollisionEntities collision_objects{};
-  Array             max_col_constraints_broadphase(n_capsules, -INF_REAL);
+  real             dist_min_broadphase;
+  CollisionWitness collision_objects{};
+  Array            max_col_constraints_broadphase(n_capsules, -INF_REAL);
   BENCHMARK("Broad phase - find closest object") {
     for (int capsule_id = 0; capsule_id < n_capsules; capsule_id++) {
       max_col_constraints_broadphase[capsule_id] = minimum_distance_static(capsule_list[capsule_id], BVH, collision_objects, 1);

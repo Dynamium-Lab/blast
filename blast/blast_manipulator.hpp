@@ -112,7 +112,7 @@ struct Payload {
   Mat3 inertia_tensor;
   Vec3 cog_offset = {0, 0, 0}; // center of gravity offset
 
-  PointCloud collision_model;
+  std::vector<CollisionObject> collision_model;
 };
 
 /**
@@ -135,7 +135,7 @@ struct Tool {
   Mat3 inertia_tensor;
   Vec3 cog_offset = {0, 0, 0}; // center of gravity offset
 
-  PointCloud collision_model;
+  std::vector<CollisionObject> collision_model;
 };
 
 struct ManipulatorTempData {
@@ -149,14 +149,14 @@ struct ManipulatorTempData {
   // tool
   Vec3 tool_position;
   Mat3 tool_rotation;
-  // Not using PointCloud since positions and rotations are precomputed, avoiding repeated transformations.
-  std::vector<Vec3> tool_collision_model;
+  // note: positions and rotations are precomputed, avoiding repeated transformations.
+  std::vector<CollisionObject> tool_collision_model;
 
   // payload
   Vec3 payload_position;
   Mat3 payload_rotation;
-  // Not using PointCloud since positions and rotations are precomputed, avoiding repeated transformations.
-  std::vector<Vec3> payload_collision_model;
+  // note: positions and rotations are precomputed, avoiding repeated transformations.
+  std::vector<CollisionObject> payload_collision_model;
 };
 
 /**

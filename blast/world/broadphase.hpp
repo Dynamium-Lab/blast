@@ -364,7 +364,7 @@ inline host_fn void create_time_bounding_volume_hierarchies(std::array<BoundingV
   }
 }
 
-inline host_fn real minimum_distance_static(const Capsule& capsule, BoundingVolumeHierarchy<int>& BVH, CollisionEntities& collision_objects, int point_in_segment) {
+inline host_fn real minimum_distance_static(const Capsule& capsule, BoundingVolumeHierarchy<int>& BVH, CollisionWitness& collision_objects, int point_in_segment) {
   BVH.queue.clear_and_reserve(BVH.num_objects);
 
   real dist_min = INF_REAL;
@@ -403,8 +403,8 @@ inline host_fn real minimum_distance_static(const Capsule& capsule, BoundingVolu
         dist     = distance(capsule, box);
         if (dist < dist_min) {
           dist_min                            = dist;
-          collision_objects.other_object_type = CollisionObjectType::box;
-          collision_objects.box               = box;
+          collision_objects.other_object.type = CollisionObjectType::box;
+          collision_objects.other_object.box  = box;
           collision_objects.point_in_segment  = point_in_segment;
         }
         break;
@@ -413,10 +413,10 @@ inline host_fn real minimum_distance_static(const Capsule& capsule, BoundingVolu
         Sphere& sphere = *((Sphere*) object->child_ptr);
         dist           = distance(capsule, sphere); // MAYBE: make function for aabb/sphere dist_min
         if (dist < dist_min) {
-          dist_min                            = dist;
-          collision_objects.other_object_type = CollisionObjectType::sphere;
-          collision_objects.sphere            = sphere;
-          collision_objects.point_in_segment  = point_in_segment;
+          dist_min                              = dist;
+          collision_objects.other_object.type   = CollisionObjectType::sphere;
+          collision_objects.other_object.sphere = sphere;
+          collision_objects.point_in_segment    = point_in_segment;
         }
         break;
       }
@@ -424,10 +424,10 @@ inline host_fn real minimum_distance_static(const Capsule& capsule, BoundingVolu
         Capsule& caps = *((Capsule*) object->child_ptr);
         dist          = distance(capsule, caps);
         if (dist < dist_min) {
-          dist_min                            = dist;
-          collision_objects.other_object_type = CollisionObjectType::capsule;
-          collision_objects.capsule           = caps;
-          collision_objects.point_in_segment  = point_in_segment;
+          dist_min                               = dist;
+          collision_objects.other_object.type    = CollisionObjectType::capsule;
+          collision_objects.other_object.capsule = caps;
+          collision_objects.point_in_segment     = point_in_segment;
         }
         break;
       }
@@ -436,7 +436,7 @@ inline host_fn real minimum_distance_static(const Capsule& capsule, BoundingVolu
   return dist_min;
 }
 
-inline host_fn real minimum_distance_dynamic(const Capsule& capsule, BoundingVolumeHierarchy<int>& BVH, real dist_min_old, CollisionEntities& collision_objects, int point_in_segment) {
+inline host_fn real minimum_distance_dynamic(const Capsule& capsule, BoundingVolumeHierarchy<int>& BVH, real dist_min_old, CollisionWitness& collision_objects, int point_in_segment) {
   BVH.queue.clear_and_reserve(BVH.num_objects);
 
   real dist_min = dist_min_old;
@@ -475,8 +475,8 @@ inline host_fn real minimum_distance_dynamic(const Capsule& capsule, BoundingVol
         dist    = distance(capsule, box);
         if (dist < dist_min) {
           dist_min                            = dist;
-          collision_objects.other_object_type = CollisionObjectType::box;
-          collision_objects.box               = box;
+          collision_objects.other_object.type = CollisionObjectType::box;
+          collision_objects.other_object.box  = box;
           collision_objects.point_in_segment  = point_in_segment;
         }
         break;
@@ -485,10 +485,10 @@ inline host_fn real minimum_distance_dynamic(const Capsule& capsule, BoundingVol
         Sphere sphere = ((DynamicSphere*) object->child_ptr)->lookup(BVH.time);
         dist          = distance(capsule, sphere);
         if (dist < dist_min) {
-          dist_min                            = dist;
-          collision_objects.other_object_type = CollisionObjectType::sphere;
-          collision_objects.sphere            = sphere;
-          collision_objects.point_in_segment  = point_in_segment;
+          dist_min                              = dist;
+          collision_objects.other_object.type   = CollisionObjectType::sphere;
+          collision_objects.other_object.sphere = sphere;
+          collision_objects.point_in_segment    = point_in_segment;
         }
         break;
       }
@@ -496,10 +496,10 @@ inline host_fn real minimum_distance_dynamic(const Capsule& capsule, BoundingVol
         Capsule caps = ((DynamicCapsule*) object->child_ptr)->lookup(BVH.time);
         dist         = distance(capsule, caps);
         if (dist < dist_min) {
-          dist_min                            = dist;
-          collision_objects.other_object_type = CollisionObjectType::capsule;
-          collision_objects.capsule           = caps;
-          collision_objects.point_in_segment  = point_in_segment;
+          dist_min                               = dist;
+          collision_objects.other_object.type    = CollisionObjectType::capsule;
+          collision_objects.other_object.capsule = caps;
+          collision_objects.point_in_segment     = point_in_segment;
         }
         break;
       }
@@ -508,8 +508,8 @@ inline host_fn real minimum_distance_dynamic(const Capsule& capsule, BoundingVol
         dist     = distance(capsule, door);
         if (dist < dist_min) {
           dist_min                            = dist;
-          collision_objects.other_object_type = CollisionObjectType::box;
-          collision_objects.box               = door;
+          collision_objects.other_object.type = CollisionObjectType::box;
+          collision_objects.other_object.box  = door;
           collision_objects.point_in_segment  = point_in_segment;
         }
       }
@@ -519,7 +519,7 @@ inline host_fn real minimum_distance_dynamic(const Capsule& capsule, BoundingVol
 }
 
 inline host_fn real minimum_distance_static_objects_time(BoundingVolumeHierarchy<int>& BVH_obj, BoundingVolumeHierarchy<AABBPair>& BVH_time,
-                                                         CollisionEntities& collision_objects) {
+                                                         CollisionWitness& collision_objects) {
 
   BVH_time.queue.clear_and_reserve(BVH_time.num_objects * BVH_obj.num_objects);
 
@@ -582,8 +582,8 @@ inline host_fn real minimum_distance_static_objects_time(BoundingVolumeHierarchy
       dist                = distance(caps, box);
       if (dist < dist_min) {
         dist_min                            = dist;
-        collision_objects.other_object_type = CollisionObjectType::box;
-        collision_objects.box               = box;
+        collision_objects.other_object.type = CollisionObjectType::box;
+        collision_objects.other_object.box  = box;
         collision_objects.point_in_segment  = object2->point_in_segment;
       }
     } else if (child_type1 == CollisionObjectType::aabb && child_type2 == CollisionObjectType::aabb) {
@@ -618,27 +618,27 @@ inline host_fn real minimum_distance_static_objects_time(BoundingVolumeHierarchy
       Capsule& caps2 = *((Capsule*) object2->child_ptr);
       dist           = distance(caps1, caps2);
       if (dist < dist_min) {
-        dist_min                            = dist;
-        collision_objects.other_object_type = CollisionObjectType::capsule;
-        collision_objects.capsule           = caps1;
-        collision_objects.point_in_segment  = object2->point_in_segment;
+        dist_min                               = dist;
+        collision_objects.other_object.type    = CollisionObjectType::capsule;
+        collision_objects.other_object.capsule = caps1;
+        collision_objects.point_in_segment     = object2->point_in_segment;
       }
     } else if (child_type1 == CollisionObjectType::sphere && child_type2 == CollisionObjectType::capsule) {
       Sphere&  sphere = *((Sphere*) object1->child_ptr);
       Capsule& caps   = *((Capsule*) object2->child_ptr);
       dist            = distance(caps, sphere);
       if (dist < dist_min) {
-        dist_min                            = dist;
-        collision_objects.other_object_type = CollisionObjectType::sphere;
-        collision_objects.sphere            = sphere;
-        collision_objects.point_in_segment  = object2->point_in_segment;
+        dist_min                              = dist;
+        collision_objects.other_object.type   = CollisionObjectType::sphere;
+        collision_objects.other_object.sphere = sphere;
+        collision_objects.point_in_segment    = object2->point_in_segment;
       }
     }
   }
   return dist_min;
 }
 
-inline host_fn real minimum_distance_dynamic_objects_time(BoundingVolumeHierarchy<int>& BVH_obj, BoundingVolumeHierarchy<AABBPair>& BVH_time, real dist_min_old, CollisionEntities& collision_objects,
+inline host_fn real minimum_distance_dynamic_objects_time(BoundingVolumeHierarchy<int>& BVH_obj, BoundingVolumeHierarchy<AABBPair>& BVH_time, real dist_min_old, CollisionWitness& collision_objects,
                                                           int start_point_in_segment, int n_points_per_segment, real opt_time, int n_segments, real trajectory_start_time) {
 
   BVH_time.queue.clear_and_reserve(BVH_obj.num_objects * BVH_time.num_objects * 4);
@@ -734,8 +734,8 @@ inline host_fn real minimum_distance_dynamic_objects_time(BoundingVolumeHierarch
         dist                = distance(caps, box);
         if (dist < dist_min) {
           dist_min                            = dist;
-          collision_objects.other_object_type = CollisionObjectType::box;
-          collision_objects.box               = box;
+          collision_objects.other_object.type = CollisionObjectType::box;
+          collision_objects.other_object.box  = box;
           collision_objects.point_in_segment  = object2->point_in_segment;
         }
       } else if (child_type1 == CollisionObjectType::sphere && child_type2 == CollisionObjectType::capsule) {
@@ -743,20 +743,20 @@ inline host_fn real minimum_distance_dynamic_objects_time(BoundingVolumeHierarch
         Capsule& caps   = *((Capsule*) object2->child_ptr);
         dist            = distance(caps, sphere);
         if (dist < dist_min) {
-          dist_min                            = dist;
-          collision_objects.other_object_type = CollisionObjectType::sphere;
-          collision_objects.sphere            = sphere;
-          collision_objects.point_in_segment  = object2->point_in_segment;
+          dist_min                              = dist;
+          collision_objects.other_object.type   = CollisionObjectType::sphere;
+          collision_objects.other_object.sphere = sphere;
+          collision_objects.point_in_segment    = object2->point_in_segment;
         }
       } else if (child_type1 == CollisionObjectType::capsule && child_type2 == CollisionObjectType::capsule) {
         Capsule  caps1 = ((DynamicCapsule*) object1->child_ptr)->lookup(current_time);
         Capsule& caps2 = *((Capsule*) object2->child_ptr);
         dist           = distance(caps1, caps2);
         if (dist < dist_min) {
-          dist_min                            = dist;
-          collision_objects.other_object_type = CollisionObjectType::capsule;
-          collision_objects.capsule           = caps1;
-          collision_objects.point_in_segment  = object2->point_in_segment;
+          dist_min                               = dist;
+          collision_objects.other_object.type    = CollisionObjectType::capsule;
+          collision_objects.other_object.capsule = caps1;
+          collision_objects.point_in_segment     = object2->point_in_segment;
         }
       } else if (child_type1 == CollisionObjectType::door && child_type2 == CollisionObjectType::capsule) {
         Box      door = ((DynamicDoor*) object1->child_ptr)->lookup(current_time);
@@ -764,8 +764,8 @@ inline host_fn real minimum_distance_dynamic_objects_time(BoundingVolumeHierarch
         dist          = distance(caps, door);
         if (dist < dist_min) {
           dist_min                            = dist;
-          collision_objects.other_object_type = CollisionObjectType::box;
-          collision_objects.box               = door;
+          collision_objects.other_object.type = CollisionObjectType::box;
+          collision_objects.other_object.box  = door;
           collision_objects.point_in_segment  = object2->point_in_segment;
         }
       }

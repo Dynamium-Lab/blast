@@ -340,6 +340,64 @@ inline host_fn void Manipulator::set_capsules(const ManipulatorCapsules& capsule
   }
 }
 
+inline Sphere apply_transformation(const Sphere& sphere, const Vec3& translation, const Mat3& rotation) {
+  Sphere result;
+  result.center = sphere.center + translation;
+  result.radius = sphere.radius;
+  return result;
+}
+
+inline Capsule apply_transformation(const Capsule& capsule, const Vec3& translation, const Mat3& rotation) {
+  Capsule result;
+  Vec3    half_vector = 0.5 * (capsule.p2 - capsule.p1);
+  Vec3    new_center  = capsule.p1 + half_vector + translation;
+  result.p1           = new_center - rotation * half_vector;
+  result.p1           = new_center + rotation * half_vector;
+  result.radius       = capsule.radius;
+  return result;
+}
+
+inline Box apply_transformation(const Box& box, const Vec3& translation, const Mat3& rotation) {
+  Box result;
+  result.center   = box.center + translation;
+  result.rotation = rotation * box.rotation;
+  result.extents  = box.extents;
+  return result;
+}
+
+inline PointCloud apply_transformation(const PointCloud& point_cloud, const Vec3& translation, const Mat3& rotation) {
+  PointCloud result = point_cloud;
+  result.position   = {0, 0, 0};
+  result.rotation   = {1, 0, 0, 0, 1, 0, 0, 0, 1};
+  for (auto& pt: result.points) {
+    pt = translation + rotation * pt;
+  }
+  return result;
+}
+
+inline CollisionObject apply_transformation(const CollisionObject& object, const Vec3& translation, const Mat3& rotation) {
+  CollisionObject result;
+  result.type = object.type;
+  switch (object.type) {
+    case CollisionObjectType::box:
+      result.box = apply_transformation(object.box, translation, rotation);
+      break;
+    case CollisionObjectType::capsule:
+      result.capsule = apply_transformation(object.capsule, translation, rotation);
+      break;
+    case CollisionObjectType::sphere:
+      result.sphere = apply_transformation(object.sphere, translation, rotation);
+      break;
+    case CollisionObjectType::point_cloud:
+      result.point_cloud = apply_transformation(object.point_cloud, translation, rotation);
+      break;
+    default:
+      std::cerr << "Unidentified collision object type." << std::endl;
+      Assert(false);
+  }
+  return result;
+}
+
 inline void compute_collision_model(const Manipulator& manip, ManipulatorTempData& manip_data) {
   for (u32 i = 0; i < manip._n_caps; ++i) {
     manip_data.capsule_list[i] = {
@@ -350,16 +408,18 @@ inline void compute_collision_model(const Manipulator& manip, ManipulatorTempDat
 
   if (manip.has_tool) {
     Mat3 collision_model_global_rotation = manip_data.rotations_mult[manip.n_joints - 1] * manip_data.tool_rotation;
-    Vec3 collision_model_global_position = manip_data.tool_position + collision_model_global_rotation * manip.tool.collision_model.position;
-    for (int i = 0; i < manip.tool.collision_model.points.size(); i++) {
-      manip_data.tool_collision_model[i] = collision_model_global_position + collision_model_global_rotation * manip.tool.collision_model.points[i];
+    Vec3 collision_model_global_position = manip_data.tool_position + collision_model_global_rotation * manip.tool.position;
+    manip_data.tool_collision_model.resize(manip.tool.collision_model.size());
+    for (int i = 0; i < manip.tool.collision_model.size(); i++) {
+      manip_data.tool_collision_model[i] = apply_transformation(manip.tool.collision_model[i], collision_model_global_position, collision_model_global_rotation);
     }
   }
   if (manip.has_payload) {
     Mat3 collision_model_global_rotation = manip_data.rotations_mult[manip.n_joints - 1] * manip_data.payload_rotation;
-    Vec3 collision_model_global_position = manip_data.payload_position + collision_model_global_rotation * manip.payload.collision_model.position;
-    for (int i = 0; i < manip.payload.collision_model.points.size(); i++) {
-      manip_data.payload_collision_model[i] = collision_model_global_position + collision_model_global_rotation * manip.payload.collision_model.points[i];
+    Vec3 collision_model_global_position = manip_data.payload_position + collision_model_global_rotation * manip.payload.position;
+    manip_data.payload_collision_model.resize(manip.payload.collision_model.size());
+    for (int i = 0; i < manip.payload.collision_model.size(); i++) {
+      manip_data.tool_collision_model[i] = apply_transformation(manip.payload.collision_model[i], collision_model_global_position, collision_model_global_rotation);
     }
   }
 }
