@@ -85,23 +85,18 @@ enum class CollisionObjectType {
   box,
   sphere,
   capsule,
-  point_cloud,
+  aabb,
   door,
 };
-
-struct CollisionObject {
+struct CollisionEntities {
   CollisionObjectType other_object_type = CollisionObjectType::box;
   union {
-    Box        box{};
-    Sphere     sphere;
-    Capsule    capsule;
-    PointCloud point_cloud;
+    Box     box{};
+    Sphere  sphere;
+    Capsule capsule;
   };
-};
 
-struct CollisionWitness {
-  CollisionObject other_object;
-  int             point_in_segment = 0;
+  int point_in_segment = 0;
 };
 
 struct AxisAlignedBoundingBox {

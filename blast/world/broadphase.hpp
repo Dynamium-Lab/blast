@@ -364,7 +364,7 @@ inline host_fn void create_time_bounding_volume_hierarchies(std::array<BoundingV
   }
 }
 
-inline host_fn real minimum_distance_static(const Capsule& capsule, BoundingVolumeHierarchy<int>& BVH, CollisionWitness& collision_objects, int point_in_segment) {
+inline host_fn real minimum_distance_static(const Capsule& capsule, BoundingVolumeHierarchy<int>& BVH, CollisionEntities& collision_objects, int point_in_segment) {
   BVH.queue.clear_and_reserve(BVH.num_objects);
 
   real dist_min = INF_REAL;
@@ -436,7 +436,7 @@ inline host_fn real minimum_distance_static(const Capsule& capsule, BoundingVolu
   return dist_min;
 }
 
-inline host_fn real minimum_distance_dynamic(const Capsule& capsule, BoundingVolumeHierarchy<int>& BVH, real dist_min_old, CollisionWitness& collision_objects, int point_in_segment) {
+inline host_fn real minimum_distance_dynamic(const Capsule& capsule, BoundingVolumeHierarchy<int>& BVH, real dist_min_old, CollisionEntities& collision_objects, int point_in_segment) {
   BVH.queue.clear_and_reserve(BVH.num_objects);
 
   real dist_min = dist_min_old;
@@ -519,7 +519,7 @@ inline host_fn real minimum_distance_dynamic(const Capsule& capsule, BoundingVol
 }
 
 inline host_fn real minimum_distance_static_objects_time(BoundingVolumeHierarchy<int>& BVH_obj, BoundingVolumeHierarchy<AABBPair>& BVH_time,
-                                                         CollisionWitness& collision_objects) {
+                                                         CollisionEntities& collision_objects) {
 
   BVH_time.queue.clear_and_reserve(BVH_time.num_objects * BVH_obj.num_objects);
 
@@ -638,7 +638,7 @@ inline host_fn real minimum_distance_static_objects_time(BoundingVolumeHierarchy
   return dist_min;
 }
 
-inline host_fn real minimum_distance_dynamic_objects_time(BoundingVolumeHierarchy<int>& BVH_obj, BoundingVolumeHierarchy<AABBPair>& BVH_time, real dist_min_old, CollisionWitness& collision_objects,
+inline host_fn real minimum_distance_dynamic_objects_time(BoundingVolumeHierarchy<int>& BVH_obj, BoundingVolumeHierarchy<AABBPair>& BVH_time, real dist_min_old, CollisionEntities& collision_objects,
                                                           int start_point_in_segment, int n_points_per_segment, real opt_time, int n_segments, real trajectory_start_time) {
 
   BVH_time.queue.clear_and_reserve(BVH_obj.num_objects * BVH_time.num_objects * 4);
