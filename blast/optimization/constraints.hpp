@@ -209,14 +209,14 @@ inline blast_fn void constraints_and_gradients_with_segments(const Array& x, Opt
   auto tau_max        = opt.manip.torque_max;
   auto tool_speed_max = opt.manip.tool_speed_max;
 
-  ManipulatorTempData                         manip_data;
-  std::array<int, MAX_JOINTS>                 max_pos_indices{};
-  std::array<int, MAX_JOINTS>                 max_vel_indices{};
-  std::array<int, MAX_JOINTS>                 max_acc_indices{};
-  std::array<int, MAX_JOINTS>                 max_tor_indices{};
-  std::array<CollisionEntities, MAX_CAPSULES> max_collision_entities{};
-  int                                         max_internal_collision_index = 0;
-  int                                         max_tool_index               = 0;
+  ManipulatorTempData                        manip_data;
+  std::array<int, MAX_JOINTS>                max_pos_indices{};
+  std::array<int, MAX_JOINTS>                max_vel_indices{};
+  std::array<int, MAX_JOINTS>                max_acc_indices{};
+  std::array<int, MAX_JOINTS>                max_tor_indices{};
+  std::array<CollisionWitness, MAX_CAPSULES> max_collision_entities{};
+  int                                        max_internal_collision_index = 0;
+  int                                        max_tool_index               = 0;
 
   opt.bspline.compute_trajectory(x, opt.task);
 
@@ -355,7 +355,7 @@ inline blast_fn void constraints_and_gradients_with_segments(const Array& x, Opt
             real       dist_min = INF_REAL;
             const auto capsule  = manip_data.capsule_list[capsule_id];
 
-            CollisionEntities collision_objects{};
+            CollisionWitness collision_objects{};
 
             // check against boxes
             int count = 0;
@@ -889,14 +889,14 @@ inline blast_fn void constraints_and_gradients_with_broadphase(const Array& x, O
   auto tau_max        = opt.manip.torque_max;
   auto tool_speed_max = opt.manip.tool_speed_max;
 
-  ManipulatorTempData                         manip_data;
-  std::array<u8, MAX_JOINTS>                  max_pos_indices{};
-  std::array<u8, MAX_JOINTS>                  max_vel_indices{};
-  std::array<u8, MAX_JOINTS>                  max_acc_indices{};
-  std::array<u8, MAX_JOINTS>                  max_tor_indices{};
-  std::array<CollisionEntities, MAX_CAPSULES> max_collision_entities{};
-  u8                                          max_internal_collision_index = 0;
-  u8                                          max_tool_index               = 0;
+  ManipulatorTempData                        manip_data;
+  std::array<u8, MAX_JOINTS>                 max_pos_indices{};
+  std::array<u8, MAX_JOINTS>                 max_vel_indices{};
+  std::array<u8, MAX_JOINTS>                 max_acc_indices{};
+  std::array<u8, MAX_JOINTS>                 max_tor_indices{};
+  std::array<CollisionWitness, MAX_CAPSULES> max_collision_entities{};
+  u8                                         max_internal_collision_index = 0;
+  u8                                         max_tool_index               = 0;
 
   opt.bspline.compute_trajectory(x, opt.task);
 
@@ -1043,9 +1043,9 @@ inline blast_fn void constraints_and_gradients_with_broadphase(const Array& x, O
             real dist_min_static  = INF_REAL;
             real dist_min_dynamic = INF_REAL;
 
-            const auto         capsule = manip_data.capsule_list[capsule_id];
-            CollisionEntities  collision_object_static{}, collision_object_dynamic{};
-            CollisionEntities* collision_object;
+            const auto        capsule = manip_data.capsule_list[capsule_id];
+            CollisionWitness  collision_object_static{}, collision_object_dynamic{};
+            CollisionWitness* collision_object;
 
             if (static_bvh.num_objects > 0) {
               dist_min_static = minimum_distance_static(capsule, static_bvh, collision_object_static, point_in_segment); // static objects
@@ -1496,14 +1496,14 @@ inline blast_fn void constraints_and_gradients_with_double_broadphase(const Arra
   auto tau_max        = opt.manip.torque_max;
   auto tool_speed_max = opt.manip.tool_speed_max;
 
-  ManipulatorTempData                         manip_data;
-  std::array<u8, MAX_JOINTS>                  max_pos_indices{};
-  std::array<u8, MAX_JOINTS>                  max_vel_indices{};
-  std::array<u8, MAX_JOINTS>                  max_acc_indices{};
-  std::array<u8, MAX_JOINTS>                  max_tor_indices{};
-  std::array<CollisionEntities, MAX_CAPSULES> max_collision_entities{};
-  u8                                          max_internal_collision_index = 0;
-  u8                                          max_tool_index               = 0;
+  ManipulatorTempData                        manip_data;
+  std::array<u8, MAX_JOINTS>                 max_pos_indices{};
+  std::array<u8, MAX_JOINTS>                 max_vel_indices{};
+  std::array<u8, MAX_JOINTS>                 max_acc_indices{};
+  std::array<u8, MAX_JOINTS>                 max_tor_indices{};
+  std::array<CollisionWitness, MAX_CAPSULES> max_collision_entities{};
+  u8                                         max_internal_collision_index = 0;
+  u8                                         max_tool_index               = 0;
 
   std::vector<std::array<Capsule, MAX_CAPSULES>> capsules{};
   capsules.resize(n_points_per_segment);
@@ -1655,8 +1655,8 @@ inline blast_fn void constraints_and_gradients_with_double_broadphase(const Arra
       create_time_bounding_volume_hierarchies(opt.time_bounding_volume_hierarchies, capsules, n_capsules, n_points_per_segment);
       create_time_bvh_dynamic_objects(opt.world, dynamic_bvh, segment * n_points_per_segment, n_points_per_segment, x.back(), n_segments, opt.trajectory_start_time);
       for (int capsule_id = 0; capsule_id < n_capsules; capsule_id++) {
-        CollisionEntities  collision_object_static{}, collision_object_dynamic{};
-        CollisionEntities* collision_object;
+        CollisionWitness  collision_object_static{}, collision_object_dynamic{};
+        CollisionWitness* collision_object;
 
         real dist_min_static  = INF_REAL;
         real dist_min_dynamic = INF_REAL;
@@ -2742,7 +2742,7 @@ blast_fn void compute_constraints_with_analytical_dynamics(real* result, Array& 
     sphere,
     capsule,
   };
-  struct CollisionEntities {
+  struct CollisionWitness {
     // object in the world
     CollisionObjectType other_object_type = CollisionObjectType::box;
 
@@ -2764,7 +2764,7 @@ blast_fn void compute_constraints_with_analytical_dynamics(real* result, Array& 
   auto joints     = opt->manip.n_joints;
   auto n_capsules = opt->manip._n_caps;
 
-  std::array<CollisionEntities, MAX_CAPSULES> max_collision_entities{};
+  std::array<CollisionWitness, MAX_CAPSULES> max_collision_entities{};
 
   opt->constraints.n_collision_skip = 1;
   {
@@ -2891,7 +2891,7 @@ blast_fn void compute_constraints_with_analytical_dynamics(real* result, Array& 
             real       dist_min = INF_REAL;
             const auto capsule  = manip_data.capsule_list[capsule_id];
 
-            CollisionEntities collision_objects{};
+            CollisionWitness collision_objects{};
 
             // check against boxes
             int count = 0;
