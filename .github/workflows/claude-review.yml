@@ -62,6 +62,13 @@ jobs:
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           github_token: ${{ secrets.GITHUB_TOKEN }}
+          # The clang-format workflow pushes its "style: apply clang-format"
+          # commit as github-actions[bot]. GitHub still creates a run for that
+          # push, held as "action_required" until a maintainer approves it.
+          # The approved run keeps github-actions[bot] as its actor, and the
+          # action refuses bots it is not told to allow. Allowing it lets the
+          # approved run review the formatted head of the pull request.
+          allowed_bots: "github-actions[bot]"
           prompt: |
             Review pull request ${{ github.event.pull_request.html_url }} (base origin/${{ github.event.pull_request.base.ref }}, head ${{ github.event.pull_request.head.sha }}).
             The repository is checked out at that head, detached; the base exists only as origin/${{ github.event.pull_request.base.ref }}. Read AGENTS.md or CLAUDE.md at its root for the project's conventions.
