@@ -350,115 +350,55 @@ inline blast_fn void constraints_and_gradients_with_segments(const Array& x, Opt
           PROFILE_SCOPE("Ext Constraints");
 #endif
 
+          int  current_point = segment * n_points_per_segment + point_in_segment;
+          int  max_point     = n_segments * n_points_per_segment - 1;
+          real current_time  = x.back() * ((real) current_point / (real) max_point) + opt.trajectory_start_time; // trajectory time * progression
           // check every capsule with world
-          for (int capsule_id = 0; capsule_id < n_capsules; capsule_id++) {
-            real       dist_min = INF_REAL;
-            const auto capsule  = manip_data.capsule_list[capsule_id];
+          int collision_model_id = 0;
+          for (; collision_model_id < n_capsules; collision_model_id++) {
+            const auto capsule = manip_data.capsule_list[collision_model_id];
 
-            CollisionWitness collision_objects{};
+            CollisionWitness closest_object;
+            real             dist_min = test_collisions_at_point(capsule, opt.world, current_time, closest_object.other_object);
 
-            // check against boxes
-            int count = 0;
-            for (const auto& box: world.boxes) {
-              if (const auto dist = distance(capsule, box);
-                  dist < dist_min) {
-                dist_min                            = dist;
-                collision_objects.other_object.type = CollisionObjectType::box;
-                collision_objects.other_object.box  = box;
-                collision_objects.point_in_segment  = point_in_segment;
-              }
-              count++;
-            }
-
-            // check against capsules
-            count = 0;
-            for (const auto caps: world.capsules) {
-              if (const auto dist = distance(capsule, caps);
-                  dist < dist_min) {
-                dist_min                               = dist;
-                collision_objects.other_object.type    = CollisionObjectType::capsule;
-                collision_objects.other_object.capsule = caps;
-                collision_objects.point_in_segment     = point_in_segment;
-              }
-              count++;
-            }
-
-            // check against spheres
-            count = 0;
-            for (const auto sphere: world.spheres) {
-              if (const auto dist = distance(capsule, sphere);
-                  dist < dist_min) {
-                dist_min                              = dist;
-                collision_objects.other_object.type   = CollisionObjectType::sphere;
-                collision_objects.other_object.sphere = sphere;
-                collision_objects.point_in_segment    = point_in_segment;
-              }
-              count++;
-            }
-
-            // --- Dynamic tests --- todo: check & fix gradients
-            int  current_point = segment * n_points_per_segment + point_in_segment;
-            int  max_point     = n_segments * n_points_per_segment - 1;
-            real current_time  = x.back() * ((real) current_point / (real) max_point) + opt.trajectory_start_time; // trajectory time * progression along trajectory
-
-            count = 0;
-            for (const auto& box: world.dynamic_boxes) {
-              auto       current_box = box.lookup(current_time);
-              const auto dist        = distance(capsule, current_box);
-              if (dist < dist_min) {
-                dist_min                            = dist;
-                collision_objects.other_object.type = CollisionObjectType::box; // todo: Add dynamic boxes? Not sure if necessary if we take the current box instead???
-                collision_objects.other_object.box  = current_box;
-                collision_objects.point_in_segment  = point_in_segment;
-              }
-              count++;
-            }
-
-            count = 0;
-            for (const auto& caps: world.dynamic_capsules) {
-              auto       current_caps = caps.lookup(current_time);
-              const auto dist         = distance(capsule, current_caps);
-              if (dist < dist_min) {
-                dist_min                               = dist;
-                collision_objects.other_object.type    = CollisionObjectType::capsule; // todo: Add dynamic capsules? Not sure if necessary if we take the current caps instead???
-                collision_objects.other_object.capsule = current_caps;
-                collision_objects.point_in_segment     = point_in_segment;
-              }
-              count++;
-            }
-
-            count = 0;
-            for (const auto& sphere: world.dynamic_spheres) {
-              auto       current_sphere = sphere.lookup(current_time);
-              const auto dist           = distance(capsule, current_sphere);
-              if (dist < dist_min) {
-                dist_min                              = dist;
-                collision_objects.other_object.type   = CollisionObjectType::sphere; // todo: Add dynamic spheres? Not sure if necessary if we take the current sphere instead???
-                collision_objects.other_object.sphere = current_sphere;
-                collision_objects.point_in_segment    = point_in_segment;
-              }
-              count++;
-            }
-
-            count = 0;
-            for (const auto& door: world.dynamic_doors) {
-              auto       current_door = door.lookup(current_time);
-              const auto dist         = distance(capsule, current_door);
-              if (dist < dist_min) {
-                dist_min                            = dist;
-                collision_objects.other_object.type = CollisionObjectType::box; // todo: Add dynamic doors? Not sure if necessary if we take the current door instead???
-                collision_objects.other_object.box  = current_door;
-                collision_objects.point_in_segment  = point_in_segment;
-              }
-              count++;
-            }
-
-            dist_min = -(dist_min + ext_coll_params[capsule_id].shift) * ext_coll_params[capsule_id].scale; // negative distance is positive constraint
+            dist_min = -(dist_min + ext_coll_params[collision_model_id].shift) * ext_coll_params[collision_model_id].scale; // negative distance is positive constraint
 
             // update worst position for the current capsule if necessary
-            if (dist_min > max_col_constraints[capsule_id]) {
-              max_col_constraints[capsule_id]    = dist_min;
-              max_collision_entities[capsule_id] = collision_objects;
+            if (dist_min > max_col_constraints[collision_model_id]) {
+              max_col_constraints[collision_model_id]    = dist_min;
+              max_collision_entities[collision_model_id] = closest_object;
+            }
+          }
+
+          if (opt.manip.has_tool) {
+            for (auto& collision_object: manip_data.tool_collision_model) {
+              CollisionWitness closest_object;
+              real             dist_min = test_collisions_at_point(collision_object, opt.world, current_time, closest_object.other_object);
+
+              dist_min = -(dist_min + ext_coll_params[collision_model_id].shift) * ext_coll_params[collision_model_id].scale; // negative distance is positive constraint
+
+              // update worst position for the current object if necessary
+              if (dist_min > max_col_constraints[collision_model_id]) {
+                max_col_constraints[collision_model_id]    = dist_min;
+                max_collision_entities[collision_model_id] = closest_object;
+              }
+              collision_model_id++;
+            }
+          }
+
+          if (opt.manip.has_payload) {
+            for (auto& collision_object: manip_data.payload_collision_model) {
+              CollisionWitness closest_object;
+              real             dist_min = test_collisions_at_point(collision_object, opt.world, current_time, closest_object.other_object);
+
+              dist_min = -(dist_min + ext_coll_params[collision_model_id].shift) * ext_coll_params[collision_model_id].scale; // negative distance is positive constraint
+
+              // update worst position for the current object if necessary
+              if (dist_min > max_col_constraints[collision_model_id]) {
+                max_col_constraints[collision_model_id]    = dist_min;
+                max_collision_entities[collision_model_id] = closest_object;
+              }
+              collision_model_id++;
             }
           }
         }
