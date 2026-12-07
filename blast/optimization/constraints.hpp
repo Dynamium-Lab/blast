@@ -242,13 +242,20 @@ inline blast_fn void constraints_and_gradients_with_segments(const Array& x, Opt
     Matrix ba(&opt.bspline.basis_a(0, start_point_for_segment), n_ctrl, n_points_per_segment);
 
 
-    Array                                               max_pos_constraints(n_joints, -INF_REAL);
-    Array                                               max_vel_constraints(n_joints, -INF_REAL);
-    Array                                               max_acc_constraints(n_joints, -INF_REAL);
-    Array                                               max_tor_constraints(n_joints, -INF_REAL);
-    real                                                max_tool_speed_constraints   = -INF_REAL;
-    real                                                max_internal_col_constraints = -INF_REAL; // todo: worst or worst per capsule ?
-    Array                                               max_col_constraints(n_capsules, -INF_REAL);
+    Array max_pos_constraints(n_joints, -INF_REAL);
+    Array max_vel_constraints(n_joints, -INF_REAL);
+    Array max_acc_constraints(n_joints, -INF_REAL);
+    Array max_tor_constraints(n_joints, -INF_REAL);
+    real  max_tool_speed_constraints   = -INF_REAL;
+    real  max_internal_col_constraints = -INF_REAL; // todo: worst or worst per capsule ?
+
+    int n_col_constraints = n_capsules;
+    if (opt.manip.has_tool)
+      n_col_constraints += opt.manip.tool.collision_model.size();
+    if (opt.manip.has_payload)
+      n_col_constraints += opt.manip.payload.collision_model.size();
+
+    Array                                               max_col_constraints(n_col_constraints, -INF_REAL);
     const auto                                          self_coll_params = self_collision_constraint_params(opt, segment, n_segments);
     std::array<CollisionConstraintParams, MAX_CAPSULES> ext_coll_params;
     for (int capsule_id = 0; capsule_id < n_capsules; capsule_id++)
