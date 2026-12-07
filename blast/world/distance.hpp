@@ -4,6 +4,12 @@
 #include <cmath>
 
 namespace blast {
+inline host_fn real    general_GJK(const Vec3* set1, size_t count1, const Vec3* set2, size_t count2);
+inline Sphere          apply_transformation(const Sphere& point_cloud, const Vec3& translation, const Mat3& rotation);
+inline Capsule         apply_transformation(const Capsule& point_cloud, const Vec3& translation, const Mat3& rotation);
+inline Box             apply_transformation(const Box& point_cloud, const Vec3& translation, const Mat3& rotation);
+inline PointCloud      apply_transformation(const PointCloud& point_cloud, const Vec3& translation, const Mat3& rotation);
+inline CollisionObject apply_transformation(const CollisionObject& point_cloud, const Vec3& translation, const Mat3& rotation);
 
 struct Segment {
   Vec3 p1;
@@ -257,6 +263,25 @@ inline blast_fn real distance(Segment segment, Vec3 point) {
 
 inline blast_fn void print_vec(Vec3 v, std::string name = "") {
   printf("%s = [% 0.6f, % 0.6f, % 0.6f]\n", name.c_str(), v.x, v.y, v.z);
+}
+
+inline real distance(const Box& box, const Sphere& sphere) {
+  Mat3 Rtrans = transpose(box.rotation);
+
+  Vec3 point_box = Rtrans * (sphere.center - box.center);
+
+  Vec3  proj = {clamp(point_box.x, -box.extents.x, box.extents.x), clamp(point_box.y, -box.extents.y, box.extents.y), clamp(point_box.z, -box.extents.z, box.extents.z)};
+  Array dist_in(3);
+  dist_in[0]            = std::abs(point_box.x) - box.extents.x;
+  dist_in[1]            = std::abs(point_box.y) - box.extents.y;
+  dist_in[2]            = std::abs(point_box.z) - box.extents.z;
+  real result_if_inside = max(dist_in);
+
+  return result_if_inside > 0 ? norm(proj - point_box) - sphere.radius : result_if_inside - sphere.radius;
+}
+
+inline blast_fn real distance(const Sphere& sphere1, const Sphere& sphere2) {
+  return norm(sphere1.center - sphere2.center) - sphere1.radius - sphere2.radius;
 }
 
 inline blast_fn real distance(const Capsule& capsule, const Box& box) {
@@ -534,6 +559,138 @@ inline blast_fn real distance(const Capsule& capsule1, const Capsule& capsule2) 
   Segment segment2{capsule2.p1, capsule2.p2};
   real    dist_seg_seg = distance(segment1, segment2);
   return dist_seg_seg - capsule1.radius - capsule2.radius;
+}
+
+// note: Point cloud in global frame
+inline host_fn real distance(const Capsule& caps, const std::vector<Vec3>& point_cloud) {
+#if TRACY_ACTIVE >= 1 && (GJK_ACTIVE == 1 || GJK_ACTIVE == 3)
+  ZoneScopedN("Ericson GJK - capsule to point cloud, point cloud already in global frame");
+#endif
+  Assert(point_cloud.size() > 0);
+  std::array<Vec3, 2> v1;
+  v1[0] = caps.p1;
+  v1[1] = caps.p2;
+
+  real dist = general_GJK(&v1[0], 2, &point_cloud[0], point_cloud.size()) - caps.radius;
+  return dist;
+}
+
+inline real distance(const Box& box1, const Box& box2) {
+#if TRACY_ACTIVE >= 1 && (GJK_ACTIVE == 1 || GJK_ACTIVE == 3)
+  ZoneScopedN("Ericson GJK - box to box");
+#endif
+  Assert(is_close(norm(box1.rotation.col_copy(0)), 1.0, 1e-6));
+  Assert(is_close(norm(box1.rotation.col_copy(1)), 1.0, 1e-6));
+  Assert(is_close(norm(box1.rotation.col_copy(2)), 1.0, 1e-6));
+  Assert(is_close(norm(Vec3(box1.rotation(0, 0), box1.rotation(0, 1), box1.rotation(0, 2))), 1.0, 1e-6));
+  Assert(is_close(norm(Vec3(box1.rotation(1, 0), box1.rotation(1, 1), box1.rotation(1, 2))), 1.0, 1e-6));
+  Assert(is_close(norm(Vec3(box1.rotation(2, 0), box1.rotation(2, 1), box1.rotation(2, 2))), 1.0, 1e-6));
+
+  Assert(is_close(norm(box2.rotation.col_copy(0)), 1.0, 1e-6));
+  Assert(is_close(norm(box2.rotation.col_copy(1)), 1.0, 1e-6));
+  Assert(is_close(norm(box2.rotation.col_copy(2)), 1.0, 1e-6));
+  Assert(is_close(norm(Vec3(box2.rotation(0, 0), box2.rotation(0, 1), box2.rotation(0, 2))), 1.0, 1e-6));
+  Assert(is_close(norm(Vec3(box2.rotation(1, 0), box2.rotation(1, 1), box2.rotation(1, 2))), 1.0, 1e-6));
+  Assert(is_close(norm(Vec3(box2.rotation(2, 0), box2.rotation(2, 1), box2.rotation(2, 2))), 1.0, 1e-6));
+
+  // Initialization of the eight OBB points (box 1)
+  std::array<Vec3, 8> v1;
+  Vec3                size_x_org1 = {box1.extents.x, 0, 0};
+  Vec3                size_y_org1 = {0, box1.extents.y, 0};
+  Vec3                size_z_org1 = {0, 0, box1.extents.z};
+  Vec3                size_x1     = box1.rotation * size_x_org1;
+  Vec3                size_y1     = box1.rotation * size_y_org1;
+  Vec3                size_z1     = box1.rotation * size_z_org1;
+
+  v1[0] = box1.center + size_x1 + size_y1 + size_z1;
+  v1[1] = box1.center + size_x1 + size_y1 - size_z1;
+  v1[2] = box1.center + size_x1 - size_y1 + size_z1;
+  v1[3] = box1.center + size_x1 - size_y1 - size_z1;
+  v1[4] = box1.center - size_x1 + size_y1 + size_z1;
+  v1[5] = box1.center - size_x1 + size_y1 - size_z1;
+  v1[6] = box1.center - size_x1 - size_y1 + size_z1;
+  v1[7] = box1.center - size_x1 - size_y1 - size_z1;
+
+  // Initialization of the eight OBB points (box 2)
+  std::array<Vec3, 8> v2;
+  Vec3                size_x_org2 = {box2.extents.x, 0, 0};
+  Vec3                size_y_org2 = {0, box2.extents.y, 0};
+  Vec3                size_z_org2 = {0, 0, box2.extents.z};
+  Vec3                size_x2     = box2.rotation * size_x_org2;
+  Vec3                size_y2     = box2.rotation * size_y_org2;
+  Vec3                size_z2     = box2.rotation * size_z_org2;
+
+  v2[0] = box2.center + size_x2 + size_y2 + size_z2;
+  v2[1] = box2.center + size_x2 + size_y2 - size_z2;
+  v2[2] = box2.center + size_x2 - size_y2 + size_z2;
+  v2[3] = box2.center + size_x2 - size_y2 - size_z2;
+  v2[4] = box2.center - size_x2 + size_y2 + size_z2;
+  v2[5] = box2.center - size_x2 + size_y2 - size_z2;
+  v2[6] = box2.center - size_x2 - size_y2 + size_z2;
+  v2[7] = box2.center - size_x2 - size_y2 - size_z2;
+
+  return general_GJK(&v1[0], 8, &v2[0], 8);
+}
+
+// note: Point cloud in global frame
+inline real distance(const Sphere& sphere, const std::vector<Vec3>& point_cloud) {
+#if TRACY_ACTIVE >= 1 && (GJK_ACTIVE == 1 || GJK_ACTIVE == 3)
+  ZoneScopedN("Ericson GJK - box to box");
+#endif
+  Assert(point_cloud.size() > 0);
+
+  return general_GJK(&sphere.center, 1, &point_cloud[0], point_cloud.size());
+}
+
+// note: Point cloud in local frame
+inline real distance(const Capsule& capsule, const PointCloud& point_cloud) {
+#if TRACY_ACTIVE >= 1 && (GJK_ACTIVE == 1 || GJK_ACTIVE == 3)
+  ZoneScopedN("Ericson GJK - box to box");
+#endif
+  Assert(point_cloud.size() > 0);
+
+  std::array<Vec3, 2> v1;
+  v1[0] = capsule.p1;
+  v1[1] = capsule.p2;
+
+  auto local_point_cloud = apply_transformation(point_cloud, point_cloud.position, point_cloud.rotation);
+
+  return general_GJK(&v1[0], 2, &local_point_cloud.points[0], local_point_cloud.points.size());
+}
+
+// note: Point cloud in global frame
+inline real distance(const Box& box, const std::vector<Vec3>& point_cloud) {
+#if TRACY_ACTIVE >= 1 && (GJK_ACTIVE == 1 || GJK_ACTIVE == 3)
+  ZoneScopedN("Ericson GJK - box to box");
+#endif
+  Assert(point_cloud.size() > 0);
+
+  Assert(is_close(norm(box.rotation.col_copy(0)), 1.0, 1e-6));
+  Assert(is_close(norm(box.rotation.col_copy(1)), 1.0, 1e-6));
+  Assert(is_close(norm(box.rotation.col_copy(2)), 1.0, 1e-6));
+  Assert(is_close(norm(Vec3(box.rotation(0, 0), box.rotation(0, 1), box.rotation(0, 2))), 1.0, 1e-6));
+  Assert(is_close(norm(Vec3(box.rotation(1, 0), box.rotation(1, 1), box.rotation(1, 2))), 1.0, 1e-6));
+  Assert(is_close(norm(Vec3(box.rotation(2, 0), box.rotation(2, 1), box.rotation(2, 2))), 1.0, 1e-6));
+
+  // Initialization of the eight OBB points
+  std::array<Vec3, 8> v;
+  Vec3                size_x_org = {box.extents.x, 0, 0};
+  Vec3                size_y_org = {0, box.extents.y, 0};
+  Vec3                size_z_org = {0, 0, box.extents.z};
+  Vec3                size_x     = box.rotation * size_x_org;
+  Vec3                size_y     = box.rotation * size_y_org;
+  Vec3                size_z     = box.rotation * size_z_org;
+
+  v[0] = box.center + size_x + size_y + size_z;
+  v[1] = box.center + size_x + size_y - size_z;
+  v[2] = box.center + size_x - size_y + size_z;
+  v[3] = box.center + size_x - size_y - size_z;
+  v[4] = box.center - size_x + size_y + size_z;
+  v[5] = box.center - size_x + size_y - size_z;
+  v[6] = box.center - size_x - size_y + size_z;
+  v[7] = box.center - size_x - size_y - size_z;
+
+  return general_GJK(&v[0], 8, &point_cloud[0], point_cloud.size());
 }
 
 inline host_fn real distance(const AxisAlignedBoundingBox& aabb1, const AxisAlignedBoundingBox& aabb2) {
@@ -1045,6 +1202,404 @@ inline blast_fn real test_collisions_per_point(const std::array<Capsule, MAX_CAP
   }*/
 
   return dist_min;
+}
+
+inline real test_collisions_at_point(const Sphere& sphere, const World& world, const real& time, CollisionObject& worst_d_object) {
+  real dist_min = INF_REAL;
+  // check against boxes
+  for (const auto& current_box: world.boxes) {
+    if (const auto dist = distance(current_box, sphere);
+        dist < dist_min) {
+      dist_min            = dist;
+      worst_d_object.type = CollisionObjectType::box;
+      worst_d_object.box  = current_box;
+    }
+  }
+
+  // check against capsules
+  for (const auto current_caps: world.capsules) {
+    if (const auto dist = distance(current_caps, sphere);
+        dist < dist_min) {
+      dist_min               = dist;
+      worst_d_object.type    = CollisionObjectType::capsule;
+      worst_d_object.capsule = current_caps;
+    }
+  }
+
+  // check against spheres
+  for (const auto current_sphere: world.spheres) {
+    if (const auto dist = distance(sphere, current_sphere);
+        dist < dist_min) {
+      dist_min              = dist;
+      worst_d_object.type   = CollisionObjectType::sphere;
+      worst_d_object.sphere = current_sphere;
+    }
+  }
+
+  // --- Dynamic tests --- todo: check & fix gradients along trajectory
+
+  for (const auto& current_dynamic_box: world.dynamic_boxes) {
+    auto       current_box = current_dynamic_box.lookup(time);
+    const auto dist        = distance(current_box, sphere);
+    if (dist < dist_min) {
+      dist_min            = dist;
+      worst_d_object.type = CollisionObjectType::box; // todo: Add dynamic boxes? Not sure if necessary if we take the current box instead???
+      worst_d_object.box  = current_box;
+    }
+  }
+
+  for (const auto& current_dynamic_caps: world.dynamic_capsules) {
+    auto       current_caps = current_dynamic_caps.lookup(time);
+    const auto dist         = distance(current_caps, sphere);
+    if (dist < dist_min) {
+      dist_min               = dist;
+      worst_d_object.type    = CollisionObjectType::capsule; // todo: Add dynamic capsules? Not sure if necessary if we take the current caps instead???
+      worst_d_object.capsule = current_caps;
+    }
+  }
+
+  for (const auto& current_dynamic_sphere: world.dynamic_spheres) {
+    auto       current_sphere = current_dynamic_sphere.lookup(time);
+    const auto dist           = distance(sphere, current_sphere);
+    if (dist < dist_min) {
+      dist_min              = dist;
+      worst_d_object.type   = CollisionObjectType::sphere; // todo: Add dynamic spheres? Not sure if necessary if we take the current sphere instead???
+      worst_d_object.sphere = current_sphere;
+    }
+  }
+
+  for (const auto& door: world.dynamic_doors) {
+    auto       current_door = door.lookup(time);
+    const auto dist         = distance(current_door, sphere);
+    if (dist < dist_min) {
+      dist_min            = dist;
+      worst_d_object.type = CollisionObjectType::box; // todo: Add dynamic doors? Not sure if necessary if we take the current door instead???
+      worst_d_object.box  = current_door;
+    }
+  }
+  return dist_min;
+}
+
+inline real test_collisions_at_point(const Capsule& capsule, const World& world, const real& time, CollisionObject& worst_d_object) {
+  real dist_min = INF_REAL;
+  // check against boxes
+  for (const auto& current_box: world.boxes) {
+    if (const auto dist = distance(capsule, current_box);
+        dist < dist_min) {
+      dist_min            = dist;
+      worst_d_object.type = CollisionObjectType::box;
+      worst_d_object.box  = current_box;
+    }
+  }
+
+  // check against capsules
+  for (const auto current_caps: world.capsules) {
+    if (const auto dist = distance(current_caps, capsule);
+        dist < dist_min) {
+      dist_min               = dist;
+      worst_d_object.type    = CollisionObjectType::capsule;
+      worst_d_object.capsule = current_caps;
+    }
+  }
+
+  // check against spheres
+  for (const auto current_sphere: world.spheres) {
+    if (const auto dist = distance(capsule, current_sphere);
+        dist < dist_min) {
+      dist_min              = dist;
+      worst_d_object.type   = CollisionObjectType::sphere;
+      worst_d_object.sphere = current_sphere;
+    }
+  }
+
+  // --- Dynamic tests --- todo: check & fix gradients along trajectory
+
+  for (const auto& current_dynamic_box: world.dynamic_boxes) {
+    auto       current_box = current_dynamic_box.lookup(time);
+    const auto dist        = distance(capsule, current_box);
+    if (dist < dist_min) {
+      dist_min            = dist;
+      worst_d_object.type = CollisionObjectType::box; // todo: Add dynamic boxes? Not sure if necessary if we take the current box instead???
+      worst_d_object.box  = current_box;
+    }
+  }
+
+  for (const auto& current_dynamic_caps: world.dynamic_capsules) {
+    auto       current_caps = current_dynamic_caps.lookup(time);
+    const auto dist         = distance(current_caps, capsule);
+    if (dist < dist_min) {
+      dist_min               = dist;
+      worst_d_object.type    = CollisionObjectType::capsule; // todo: Add dynamic capsules? Not sure if necessary if we take the current caps instead???
+      worst_d_object.capsule = current_caps;
+    }
+  }
+
+  for (const auto& current_dynamic_sphere: world.dynamic_spheres) {
+    auto       current_sphere = current_dynamic_sphere.lookup(time);
+    const auto dist           = distance(capsule, current_sphere);
+    if (dist < dist_min) {
+      dist_min              = dist;
+      worst_d_object.type   = CollisionObjectType::sphere; // todo: Add dynamic spheres? Not sure if necessary if we take the current sphere instead???
+      worst_d_object.sphere = current_sphere;
+    }
+  }
+
+  for (const auto& door: world.dynamic_doors) {
+    auto       current_door = door.lookup(time);
+    const auto dist         = distance(capsule, current_door);
+    if (dist < dist_min) {
+      dist_min            = dist;
+      worst_d_object.type = CollisionObjectType::box; // todo: Add dynamic doors? Not sure if necessary if we take the current door instead???
+      worst_d_object.box  = current_door;
+    }
+  }
+  return dist_min;
+}
+
+inline real test_collisions_at_point(const Box& box, const World& world, const real& time, CollisionObject& worst_d_object) {
+  real dist_min = INF_REAL;
+  // check against boxes
+  for (const auto& current_box: world.boxes) {
+    if (const auto dist = distance(box, current_box);
+        dist < dist_min) {
+      dist_min            = dist;
+      worst_d_object.type = CollisionObjectType::box;
+      worst_d_object.box  = current_box;
+    }
+  }
+
+  // check against capsules
+  for (const auto current_caps: world.capsules) {
+    if (const auto dist = distance(current_caps, box);
+        dist < dist_min) {
+      dist_min               = dist;
+      worst_d_object.type    = CollisionObjectType::capsule;
+      worst_d_object.capsule = current_caps;
+    }
+  }
+
+  // check against spheres
+  for (const auto current_sphere: world.spheres) {
+    if (const auto dist = distance(box, current_sphere);
+        dist < dist_min) {
+      dist_min              = dist;
+      worst_d_object.type   = CollisionObjectType::sphere;
+      worst_d_object.sphere = current_sphere;
+    }
+  }
+
+  // --- Dynamic tests --- todo: check & fix gradients along trajectory
+
+  for (const auto& current_dynamic_box: world.dynamic_boxes) {
+    auto       current_box = current_dynamic_box.lookup(time);
+    const auto dist        = distance(box, current_box);
+    if (dist < dist_min) {
+      dist_min            = dist;
+      worst_d_object.type = CollisionObjectType::box; // todo: Add dynamic boxes? Not sure if necessary if we take the current box instead???
+      worst_d_object.box  = current_box;
+    }
+  }
+
+  for (const auto& current_dynamic_caps: world.dynamic_capsules) {
+    auto       current_caps = current_dynamic_caps.lookup(time);
+    const auto dist         = distance(current_caps, box);
+    if (dist < dist_min) {
+      dist_min               = dist;
+      worst_d_object.type    = CollisionObjectType::capsule; // todo: Add dynamic capsules? Not sure if necessary if we take the current caps instead???
+      worst_d_object.capsule = current_caps;
+    }
+  }
+
+  for (const auto& current_dynamic_sphere: world.dynamic_spheres) {
+    auto       current_sphere = current_dynamic_sphere.lookup(time);
+    const auto dist           = distance(box, current_sphere);
+    if (dist < dist_min) {
+      dist_min              = dist;
+      worst_d_object.type   = CollisionObjectType::sphere; // todo: Add dynamic spheres? Not sure if necessary if we take the current sphere instead???
+      worst_d_object.sphere = current_sphere;
+    }
+  }
+
+  for (const auto& door: world.dynamic_doors) {
+    auto       current_door = door.lookup(time);
+    const auto dist         = distance(box, current_door);
+    if (dist < dist_min) {
+      dist_min            = dist;
+      worst_d_object.type = CollisionObjectType::box; // todo: Add dynamic doors? Not sure if necessary if we take the current door instead???
+      worst_d_object.box  = current_door;
+    }
+  }
+  return dist_min;
+}
+
+// note: Point cloud already in world frame
+inline real test_collisions_at_point(const std::vector<Vec3>& point_cloud, const World& world, const real& time, CollisionObject& worst_d_object) {
+  real dist_min = INF_REAL;
+  // check against boxes
+  for (const auto& current_box: world.boxes) {
+    if (const auto dist = distance(current_box, point_cloud);
+        dist < dist_min) {
+      dist_min            = dist;
+      worst_d_object.type = CollisionObjectType::box;
+      worst_d_object.box  = current_box;
+    }
+  }
+
+  // check against capsules
+  for (const auto current_caps: world.capsules) {
+    if (const auto dist = distance(current_caps, point_cloud);
+        dist < dist_min) {
+      dist_min               = dist;
+      worst_d_object.type    = CollisionObjectType::capsule;
+      worst_d_object.capsule = current_caps;
+    }
+  }
+
+  // check against spheres
+  for (const auto current_sphere: world.spheres) {
+    if (const auto dist = distance(current_sphere, point_cloud);
+        dist < dist_min) {
+      dist_min              = dist;
+      worst_d_object.type   = CollisionObjectType::sphere;
+      worst_d_object.sphere = current_sphere;
+    }
+  }
+
+  // --- Dynamic tests --- todo: check & fix gradients along trajectory
+
+  for (const auto& current_dynamic_box: world.dynamic_boxes) {
+    auto       current_box = current_dynamic_box.lookup(time);
+    const auto dist        = distance(current_box, point_cloud);
+    if (dist < dist_min) {
+      dist_min            = dist;
+      worst_d_object.type = CollisionObjectType::box; // todo: Add dynamic boxes? Not sure if necessary if we take the current box instead???
+      worst_d_object.box  = current_box;
+    }
+  }
+
+  for (const auto& current_dynamic_caps: world.dynamic_capsules) {
+    auto       current_caps = current_dynamic_caps.lookup(time);
+    const auto dist         = distance(current_caps, point_cloud);
+    if (dist < dist_min) {
+      dist_min               = dist;
+      worst_d_object.type    = CollisionObjectType::capsule; // todo: Add dynamic capsules? Not sure if necessary if we take the current caps instead???
+      worst_d_object.capsule = current_caps;
+    }
+  }
+
+  for (const auto& current_dynamic_sphere: world.dynamic_spheres) {
+    auto       current_sphere = current_dynamic_sphere.lookup(time);
+    const auto dist           = distance(current_sphere, point_cloud);
+    if (dist < dist_min) {
+      dist_min              = dist;
+      worst_d_object.type   = CollisionObjectType::sphere; // todo: Add dynamic spheres? Not sure if necessary if we take the current sphere instead???
+      worst_d_object.sphere = current_sphere;
+    }
+  }
+
+  for (const auto& door: world.dynamic_doors) {
+    auto       current_door = door.lookup(time);
+    const auto dist         = distance(current_door, point_cloud);
+    if (dist < dist_min) {
+      dist_min            = dist;
+      worst_d_object.type = CollisionObjectType::box; // todo: Add dynamic doors? Not sure if necessary if we take the current door instead???
+      worst_d_object.box  = current_door;
+    }
+  }
+  return dist_min;
+}
+
+// note: Point cloud in local frame
+inline real test_collisions_at_point(const PointCloud& point_cloud, const World& world, const real& time, CollisionObject& worst_d_object) {
+  auto global_point_cloud = apply_transformation(point_cloud, point_cloud.position, point_cloud.rotation).points;
+
+  real dist_min = INF_REAL;
+  // check against boxes
+  for (const auto& current_box: world.boxes) {
+    if (const auto dist = distance(current_box, global_point_cloud);
+        dist < dist_min) {
+      dist_min            = dist;
+      worst_d_object.type = CollisionObjectType::box;
+      worst_d_object.box  = current_box;
+    }
+  }
+
+  // check against capsules
+  for (const auto current_caps: world.capsules) {
+    if (const auto dist = distance(current_caps, global_point_cloud);
+        dist < dist_min) {
+      dist_min               = dist;
+      worst_d_object.type    = CollisionObjectType::capsule;
+      worst_d_object.capsule = current_caps;
+    }
+  }
+
+  // check against spheres
+  for (const auto current_sphere: world.spheres) {
+    if (const auto dist = distance(current_sphere, global_point_cloud);
+        dist < dist_min) {
+      dist_min              = dist;
+      worst_d_object.type   = CollisionObjectType::sphere;
+      worst_d_object.sphere = current_sphere;
+    }
+  }
+
+  // --- Dynamic tests --- todo: check & fix gradients along trajectory
+
+  for (const auto& current_dynamic_box: world.dynamic_boxes) {
+    auto       current_box = current_dynamic_box.lookup(time);
+    const auto dist        = distance(current_box, global_point_cloud);
+    if (dist < dist_min) {
+      dist_min            = dist;
+      worst_d_object.type = CollisionObjectType::box; // todo: Add dynamic boxes? Not sure if necessary if we take the current box instead???
+      worst_d_object.box  = current_box;
+    }
+  }
+
+  for (const auto& current_dynamic_caps: world.dynamic_capsules) {
+    auto       current_caps = current_dynamic_caps.lookup(time);
+    const auto dist         = distance(current_caps, global_point_cloud);
+    if (dist < dist_min) {
+      dist_min               = dist;
+      worst_d_object.type    = CollisionObjectType::capsule; // todo: Add dynamic capsules? Not sure if necessary if we take the current caps instead???
+      worst_d_object.capsule = current_caps;
+    }
+  }
+
+  for (const auto& current_dynamic_sphere: world.dynamic_spheres) {
+    auto       current_sphere = current_dynamic_sphere.lookup(time);
+    const auto dist           = distance(current_sphere, global_point_cloud);
+    if (dist < dist_min) {
+      dist_min              = dist;
+      worst_d_object.type   = CollisionObjectType::sphere; // todo: Add dynamic spheres? Not sure if necessary if we take the current sphere instead???
+      worst_d_object.sphere = current_sphere;
+    }
+  }
+
+  for (const auto& door: world.dynamic_doors) {
+    auto       current_door = door.lookup(time);
+    const auto dist         = distance(current_door, global_point_cloud);
+    if (dist < dist_min) {
+      dist_min            = dist;
+      worst_d_object.type = CollisionObjectType::box; // todo: Add dynamic doors? Not sure if necessary if we take the current door instead???
+      worst_d_object.box  = current_door;
+    }
+  }
+  return dist_min;
+}
+
+// note: Collision object should be in world frame
+inline real test_collisions_at_point(const CollisionObject& object, const World& world, const real& time, CollisionObject& worst_d_object) {
+  switch (object.type) {
+    case CollisionObjectType::sphere:
+      return test_collisions_at_point(object.sphere, world, time, worst_d_object);
+    case CollisionObjectType::capsule:
+      return test_collisions_at_point(object.capsule, world, time, worst_d_object);
+    case CollisionObjectType::box:
+      return test_collisions_at_point(object.box, world, time, worst_d_object);
+    case CollisionObjectType::point_cloud:
+      return test_collisions_at_point(object.point_cloud, world, time, worst_d_object);
+  }
 }
 
 } // namespace blast
