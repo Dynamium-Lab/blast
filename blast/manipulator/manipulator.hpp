@@ -434,14 +434,65 @@ inline Array get_internal_collisions(const Manipulator& manip, const Manipulator
         distances[idx++] = distance(temp.capsule_list[i], temp.capsule_list[j]);
     }
   }
-  for (u32 i = 0; i < manip._n_caps; ++i) {
+  for (int i = 0; i < manip._n_caps; ++i) {
     if (manip._collision_base[i] != 0)
       distances[idx++] = distance(temp.capsule_list[i], manip._base_sphere);
-    // if (manip.has_tool && manip._collision_tool[i] != 0)
-    //   distances[idx++] = distance(temp.capsule_list[i], temp.tool_collision_model);
-    // if (manip.has_payload && manip._collision_payload[i] != 0)
-    //   distances[idx++] = distance(temp.capsule_list[i], temp.payload_collision_model);
   }
+
+  if (manip.has_tool) {
+    for (auto& collision_object: temp.tool_collision_model) {
+      for (int i = 0; i < manip._n_caps; i++) {
+        if (manip._collision_tool[i]) {
+          switch (collision_object.type) {
+            case CollisionObjectType::box:
+              distances[idx++] = distance(temp.capsule_list[i], collision_object.box);
+              break;
+            case CollisionObjectType::capsule:
+              distances[idx++] = distance(temp.capsule_list[i], collision_object.capsule);
+              break;
+            case CollisionObjectType::sphere:
+              distances[idx++] = distance(temp.capsule_list[i], collision_object.sphere);
+              break;
+            case CollisionObjectType::point_cloud:
+              distances[idx++] = distance_GJK(temp.capsule_list[i], collision_object.point_cloud.points);
+              break;
+            default:
+              std::cerr << "Unrecognized collision object type" << std::endl;
+              Assert(false);
+              break;
+          }
+        }
+      }
+    }
+  }
+
+  if (manip.has_payload) {
+    for (auto& collision_object: temp.payload_collision_model) {
+      for (int i = 0; i < manip._n_caps; i++) {
+        if (manip._collision_payload[i]) {
+          switch (collision_object.type) {
+            case CollisionObjectType::box:
+              distances[idx++] = distance(temp.capsule_list[i], collision_object.box);
+              break;
+            case CollisionObjectType::capsule:
+              distances[idx++] = distance(temp.capsule_list[i], collision_object.capsule);
+              break;
+            case CollisionObjectType::sphere:
+              distances[idx++] = distance(temp.capsule_list[i], collision_object.sphere);
+              break;
+            case CollisionObjectType::point_cloud:
+              distances[idx++] = distance_GJK(temp.capsule_list[i], collision_object.point_cloud.points);
+              break;
+            default:
+              std::cerr << "Unrecognized collision object type" << std::endl;
+              Assert(false);
+              break;
+          }
+        }
+      }
+    }
+  }
+
   return distances;
 }
 
