@@ -179,7 +179,7 @@ inline host_fn void attachment_collisions_at_sample(const Optimization& opt, con
   for (int object_id = opt.manip._n_caps; object_id < n_objects; object_id++) {
     const auto&      object = attached_collision_object(opt.manip, manip_data, object_id);
     CollisionWitness closest_object;
-    const real       dist       = attachment_distance_to_world(opt, object, time, closest_object.other_object);
+    const real       dist           = attachment_distance_to_world(opt, object, time, closest_object.other_object);
     closest_object.point_in_segment = point_in_segment;
     const real constraint           = -(dist + ext_coll_params[object_id].shift) * ext_coll_params[object_id].scale; // negative distance is positive constraint
     if (constraint > max_col_constraints[object_id]) {
@@ -354,15 +354,15 @@ inline blast_fn void constraints_and_gradients_with_segments(const Array& x, Opt
   auto tau_max        = opt.manip.torque_max;
   auto tool_speed_max = opt.manip.tool_speed_max;
 
-  ManipulatorTempData                        manip_data;
-  std::array<int, MAX_JOINTS>                max_pos_indices{};
-  std::array<int, MAX_JOINTS>                max_vel_indices{};
-  std::array<int, MAX_JOINTS>                max_acc_indices{};
-  std::array<int, MAX_JOINTS>                max_tor_indices{};
-  std::vector<CollisionWitness>              max_collision_entities(n_col_constraints);
-  std::vector<CollisionConstraintParams>     ext_coll_params(n_col_constraints);
-  int                                        max_internal_collision_index = 0;
-  int                                        max_tool_index               = 0;
+  ManipulatorTempData                    manip_data;
+  std::array<int, MAX_JOINTS>            max_pos_indices{};
+  std::array<int, MAX_JOINTS>            max_vel_indices{};
+  std::array<int, MAX_JOINTS>            max_acc_indices{};
+  std::array<int, MAX_JOINTS>            max_tor_indices{};
+  std::vector<CollisionWitness>          max_collision_entities(n_col_constraints);
+  std::vector<CollisionConstraintParams> ext_coll_params(n_col_constraints);
+  int                                    max_internal_collision_index = 0;
+  int                                    max_tool_index               = 0;
 
   opt.bspline.compute_trajectory(x, opt.task);
 
@@ -504,7 +504,7 @@ inline blast_fn void constraints_and_gradients_with_segments(const Array& x, Opt
             const auto capsule = manip_data.capsule_list[collision_model_id];
 
             CollisionWitness closest_object;
-            real             dist_min = test_collisions_at_point(capsule, opt.world, current_time, closest_object.other_object);
+            real             dist_min       = test_collisions_at_point(capsule, opt.world, current_time, closest_object.other_object);
             closest_object.point_in_segment = point_in_segment;
 
             dist_min = -(dist_min + ext_coll_params[collision_model_id].shift) * ext_coll_params[collision_model_id].scale; // negative distance is positive constraint
@@ -951,16 +951,16 @@ inline blast_fn void constraints_and_gradients_with_broadphase(const Array& x, O
   auto tau_max        = opt.manip.torque_max;
   auto tool_speed_max = opt.manip.tool_speed_max;
 
-  ManipulatorTempData                        manip_data;
-  std::array<u8, MAX_JOINTS>                 max_pos_indices{};
-  std::array<u8, MAX_JOINTS>                 max_vel_indices{};
-  std::array<u8, MAX_JOINTS>                 max_acc_indices{};
-  std::array<u8, MAX_JOINTS>                 max_tor_indices{};
-  const int                     n_col_constraints = n_external_collision_objects(opt.manip); // capsules, then tool objects, then payload objects
-  std::vector<CollisionWitness> max_collision_entities(n_col_constraints);
+  ManipulatorTempData                    manip_data;
+  std::array<u8, MAX_JOINTS>             max_pos_indices{};
+  std::array<u8, MAX_JOINTS>             max_vel_indices{};
+  std::array<u8, MAX_JOINTS>             max_acc_indices{};
+  std::array<u8, MAX_JOINTS>             max_tor_indices{};
+  const int                              n_col_constraints = n_external_collision_objects(opt.manip); // capsules, then tool objects, then payload objects
+  std::vector<CollisionWitness>          max_collision_entities(n_col_constraints);
   std::vector<CollisionConstraintParams> ext_coll_params(n_col_constraints);
-  u8                                         max_internal_collision_index = 0;
-  u8                                         max_tool_index               = 0;
+  u8                                     max_internal_collision_index = 0;
+  u8                                     max_tool_index               = 0;
 
   opt.bspline.compute_trajectory(x, opt.task);
 
@@ -985,7 +985,7 @@ inline blast_fn void constraints_and_gradients_with_broadphase(const Array& x, O
     Matrix bv(&opt.bspline.basis_v(0, start_point_for_segment), n_ctrl, n_points_per_segment);
     Matrix ba(&opt.bspline.basis_a(0, start_point_for_segment), n_ctrl, n_points_per_segment);
 
-    const auto                                          self_coll_params = self_collision_constraint_params(opt, segment, n_segments);
+    const auto self_coll_params = self_collision_constraint_params(opt, segment, n_segments);
     for (int collision_model_id = 0; collision_model_id < n_col_constraints; collision_model_id++)
       ext_coll_params[collision_model_id] = ext_collision_constraint_params(opt, segment, n_segments, collision_model_id);
 
@@ -1567,16 +1567,16 @@ inline blast_fn void constraints_and_gradients_with_double_broadphase(const Arra
   auto tau_max        = opt.manip.torque_max;
   auto tool_speed_max = opt.manip.tool_speed_max;
 
-  ManipulatorTempData                        manip_data;
-  std::array<u8, MAX_JOINTS>                 max_pos_indices{};
-  std::array<u8, MAX_JOINTS>                 max_vel_indices{};
-  std::array<u8, MAX_JOINTS>                 max_acc_indices{};
-  std::array<u8, MAX_JOINTS>                 max_tor_indices{};
-  const int                     n_col_constraints = n_external_collision_objects(opt.manip); // capsules, then tool objects, then payload objects
-  std::vector<CollisionWitness> max_collision_entities(n_col_constraints);
+  ManipulatorTempData                    manip_data;
+  std::array<u8, MAX_JOINTS>             max_pos_indices{};
+  std::array<u8, MAX_JOINTS>             max_vel_indices{};
+  std::array<u8, MAX_JOINTS>             max_acc_indices{};
+  std::array<u8, MAX_JOINTS>             max_tor_indices{};
+  const int                              n_col_constraints = n_external_collision_objects(opt.manip); // capsules, then tool objects, then payload objects
+  std::vector<CollisionWitness>          max_collision_entities(n_col_constraints);
   std::vector<CollisionConstraintParams> ext_coll_params(n_col_constraints);
-  u8                                         max_internal_collision_index = 0;
-  u8                                         max_tool_index               = 0;
+  u8                                     max_internal_collision_index = 0;
+  u8                                     max_tool_index               = 0;
 
   std::vector<std::array<Capsule, MAX_CAPSULES>> capsules{};
   capsules.resize(n_points_per_segment);
@@ -1604,7 +1604,7 @@ inline blast_fn void constraints_and_gradients_with_double_broadphase(const Arra
     Matrix bv(&opt.bspline.basis_v(0, start_point_for_segment), n_ctrl, n_points_per_segment);
     Matrix ba(&opt.bspline.basis_a(0, start_point_for_segment), n_ctrl, n_points_per_segment);
 
-    const auto                                          self_coll_params = self_collision_constraint_params(opt, segment, n_segments);
+    const auto self_coll_params = self_collision_constraint_params(opt, segment, n_segments);
     for (int collision_model_id = 0; collision_model_id < n_col_constraints; collision_model_id++)
       ext_coll_params[collision_model_id] = ext_collision_constraint_params(opt, segment, n_segments, collision_model_id);
 
@@ -3375,7 +3375,7 @@ inline blast_fn void nlopt_constraints_with_analytical_pva(unsigned m, real* res
     auto n_joints   = opt->manip.n_joints;
     auto n_capsules = n_external_collision_objects(opt->manip); // capsules, tool and payload objects
 
-    memcpy(x_plus.data, x, xlen * sizeof(real)); // todo: is this necessary ? done once, and x_plus is modified to original at the end of each iteration
+    memcpy(x_plus.data, x, xlen * sizeof(real));                // todo: is this necessary ? done once, and x_plus is modified to original at the end of each iteration
 
     for (u32 j = 0; j < xlen - 1; j++) {
       // last one is T todo: maybe change to 2 for loops (joint & x_per_joint)

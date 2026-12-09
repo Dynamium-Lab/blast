@@ -459,8 +459,8 @@ inline void restore_from_tolerance(Optimization* opt, const ToleranceSnapshot& s
   opt->manip.tool.collision_model    = snap.tool_collision_model;
   opt->manip.payload.collision_model = snap.payload_collision_model;
   opt->world                         = snap.world;
-  opt->collision_scale          = 1; // raw metres again outside the tightening window
-  opt->pinned_tightening_active = false;
+  opt->collision_scale               = 1; // raw metres again outside the tightening window
+  opt->pinned_tightening_active      = false;
 }
 
 inline Result optimize_baseline_impl(Optimization* opt, u32 output_steps_ms = 1 /*ms*/) {

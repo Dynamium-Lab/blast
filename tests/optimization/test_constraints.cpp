@@ -232,9 +232,9 @@ static Payload make_payload(const std::vector<CollisionObject>& collision_model)
 static Optimization make_optimization(const Manipulator& manip, const Array& start = gen3_start(), const Array& goal = gen3_goal(),
                                       OptimizationMethod method = OptimizationMethod::with_segments) {
   Optimization opt(manip, Task::stop_to_stop(start, goal));
-  opt.method      = method;
-  opt.world       = sphere_world();
-  auto& selection = opt.constraints;
+  opt.method         = method;
+  opt.world          = sphere_world();
+  auto& selection    = opt.constraints;
   selection.position = selection.velocity = selection.acceleration = selection.torque = selection.tool_speed = selection.self_collisions = false;
   selection.external_collisions                                                                                                          = true;
   initialize_optimization_with_segments(&opt);
@@ -340,11 +340,11 @@ static real distance_to_world(const CollisionObject& object, const Frame& frame,
 // object. While tightened, a point cloud (which does not grow) is collision_buffer / 2 closer. Reads the samples of
 // the last call to constraints_and_gradients_with_segments.
 static std::vector<real> expected_attachment_rows(Optimization& opt) {
-  const int  n_segments           = (int) opt.bspline.n_ctrl - (int) opt.bspline.degree;
-  const int  n_points_per_segment = (int) opt.bspline.n_points / n_segments;
-  const auto& manip               = opt.manip;
-  const int  n_tool               = manip.has_tool ? (int) manip.tool.collision_model.size() : 0;
-  const int  n_payload            = manip.has_payload ? (int) manip.payload.collision_model.size() : 0;
+  const int   n_segments           = (int) opt.bspline.n_ctrl - (int) opt.bspline.degree;
+  const int   n_points_per_segment = (int) opt.bspline.n_points / n_segments;
+  const auto& manip                = opt.manip;
+  const int   n_tool               = manip.has_tool ? (int) manip.tool.collision_model.size() : 0;
+  const int   n_payload            = manip.has_payload ? (int) manip.payload.collision_model.size() : 0;
 
   std::vector<real>   rows((size_t) (n_segments * (n_tool + n_payload)), -INF_REAL);
   ManipulatorTempData manip_data;
@@ -355,7 +355,7 @@ static std::vector<real> expected_attachment_rows(Optimization& opt) {
       const Frame tool_frame    = {manip_data.tool_position, manip_data.tool_rotation};
       const Frame payload_frame = {manip_data.payload_position, manip_data.payload_rotation};
       for (int k = 0; k < n_tool + n_payload; k++) {
-        const auto& object  = k < n_tool ? manip.tool.collision_model[k] : manip.payload.collision_model[k - n_tool];
+        const auto& object   = k < n_tool ? manip.tool.collision_model[k] : manip.payload.collision_model[k - n_tool];
         real        distance = distance_to_world(object, k < n_tool ? tool_frame : payload_frame, opt.world);
         if (opt.pinned_tightening_active && object.type == CollisionObjectType::point_cloud)
           distance -= opt.collision_buffer / 2;
@@ -902,9 +902,9 @@ TEST_CASE("validate_task rejects a tool or payload in collision at the start or 
 // [position, velocity, acceleration, torque, tool speed, self-collision, capsules, tool objects, payload objects].
 static Optimization make_point_optimization(const Manipulator& manip, OptimizationMethod method) {
   Optimization opt(manip, Task::stop_to_stop(gen3_start(), gen3_goal()));
-  opt.method = method;
-  opt.world  = sphere_world();
-  auto& selection = opt.constraints;
+  opt.method         = method;
+  opt.world          = sphere_world();
+  auto& selection    = opt.constraints;
   selection.position = selection.velocity = selection.acceleration = selection.torque = selection.tool_speed = selection.self_collisions = selection.external_collisions = true;
   initialize_optimization(&opt);
   n_con(&opt);
@@ -956,13 +956,13 @@ TEST_CASE("point-based methods: a tool or payload object's row is its distance t
   }
   for (const auto method: point_methods) {
     INFO(method_name(method));
-    Optimization opt           = make_point_optimization(manip, method);
-    Optimization capsules_only = make_point_optimization(make_Kinova_Gen3(), method);
-    const int    n_points      = (int) opt.bspline.n_points;
-    const int    n_capsules    = manip._n_caps;
-    const int    n_tool        = manip.has_tool ? (int) manip.tool.collision_model.size() : 0;
-    const int    n_attached    = n_external_collision_objects(manip) - n_capsules;
-    const int    per_point     = (int) opt.constraints.n_constraints / n_points;
+    Optimization opt            = make_point_optimization(manip, method);
+    Optimization capsules_only  = make_point_optimization(make_Kinova_Gen3(), method);
+    const int    n_points       = (int) opt.bspline.n_points;
+    const int    n_capsules     = manip._n_caps;
+    const int    n_tool         = manip.has_tool ? (int) manip.tool.collision_model.size() : 0;
+    const int    n_attached     = n_external_collision_objects(manip) - n_capsules;
+    const int    per_point      = (int) opt.constraints.n_constraints / n_points;
     const int    bare_per_point = (int) capsules_only.constraints.n_constraints / n_points;
     REQUIRE(per_point == bare_per_point + n_attached);
 
@@ -1008,7 +1008,7 @@ TEST_CASE("point-based methods: tool and payload collision gradients match finit
     const int    n_attached     = n_external_collision_objects(manip) - manip._n_caps;
     const int    per_point      = (int) opt.constraints.n_constraints / n_points;
     const int    bare_per_point = (int) capsules_only.constraints.n_constraints / n_points;
-    const u32    n_variables    = opt.bspline.x_len(opt.task), n_constraints = opt.constraints.n_constraints;
+    const u32    n_variables = opt.bspline.x_len(opt.task), n_constraints = opt.constraints.n_constraints;
 
     int mismatched = 0, checked = 0;
     for (int trial = 0; trial < 2; trial++) {
