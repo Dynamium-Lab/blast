@@ -499,6 +499,39 @@ TEST_CASE("compute_collision_model places the tool objects in the tool frame", "
   }
 }
 
+TEST_CASE("compute_collision_model keeps the pose of a point cloud inside the tool and payload frames", "[Optimization][Constraints]") {
+  PointCloud posed  = tool_box_corners();
+  posed.position    = {(real) 0.03, -(real) 0.02, (real) 0.10};
+  posed.rotation    = rotation_x_90;
+  Manipulator manip = make_Kinova_Gen3();
+  manip.set_tool(make_flange_tool({make_object(posed)}));
+  manip.set_payload(make_payload({make_object(posed)}));
+  ManipulatorTempData manip_data;
+  forward_kinematics(manip, manip_data, gen3_goal());
+  compute_collision_model(manip, manip_data);
+
+  const auto check = [&](const CollisionObject& placed, const Frame& frame) {
+    REQUIRE(placed.type == CollisionObjectType::point_cloud);
+    REQUIRE(placed.point_cloud.points.size() == posed.points.size());
+    const Frame cloud_in_frame = {posed.position, posed.rotation};
+    for (size_t i = 0; i < posed.points.size(); i++)
+      CHECK(is_close(placed.point_cloud.points[i], to_world(frame, to_world(cloud_in_frame, posed.points[i])), value_tolerance));
+  };
+  check(manip_data.tool_collision_model[0], {manip_data.tool_position, manip_data.tool_rotation});
+  check(manip_data.payload_collision_model[0], {manip_data.payload_position, manip_data.payload_rotation});
+}
+
+TEST_CASE("distance(Capsule, PointCloud) is the signed distance: the capsule radius is taken off", "[World][Distance]") {
+  PointCloud cloud;
+  cloud.position = {0, 0, 0};
+  cloud.points   = {Vec3{1, 0, 0}, Vec3{1, 1, 0}, Vec3{1, 0, 1}, Vec3{1, 1, 1}};
+  const Capsule capsule = {Vec3{0, 0, 0}, Vec3{0, 1, 1}, (real) 0.25};
+  CHECK(distance(capsule, cloud) == Approx(0.75).margin(value_tolerance)); // 1 from the face, minus the radius
+  CHECK(distance(capsule, cloud) == Approx(distance(capsule, cloud.points)).margin(value_tolerance));
+  const Capsule overlapping = {Vec3{(real) 0.5, (real) 0.2, (real) 0.2}, Vec3{(real) 1.5, (real) 0.2, (real) 0.2}, (real) 0.25};
+  CHECK(distance(overlapping, cloud) < 0);
+}
+
 TEST_CASE("compute_collision_model places the payload objects in payload_collision_model in the payload frame", "[Optimization][Constraints]") {
   Manipulator manip = make_Kinova_Gen3();
   manip.set_tool(make_flange_tool({make_object(tool_sphere())}));

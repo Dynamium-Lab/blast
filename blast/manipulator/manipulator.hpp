@@ -366,6 +366,11 @@ inline Box apply_transformation(const Box& box, const Vec3& translation, const M
   return result;
 }
 
+/**
+ * @brief Moves the points of a point cloud: translation + rotation * point. The cloud's own position and rotation are
+ *        neither applied nor kept: the result has an identity pose. To place a cloud given in a frame, compose its
+ *        pose with the frame's first (see the CollisionObject overload).
+ */
 inline PointCloud apply_transformation(const PointCloud& point_cloud, const Vec3& translation, const Mat3& rotation) {
   PointCloud result = point_cloud;
   result.position   = {0, 0, 0};
@@ -394,7 +399,8 @@ inline CollisionObject apply_transformation(const CollisionObject& object, const
       break;
     case CollisionObjectType::point_cloud:
       result.emplace<PointCloud>();
-      result.point_cloud = apply_transformation(object.point_cloud, translation, rotation);
+      // the cloud's own pose is relative to the frame: world = translation + rotation * (position + cloud_rotation * point)
+      result.point_cloud = apply_transformation(object.point_cloud, translation + rotation * object.point_cloud.position, rotation * object.point_cloud.rotation);
       break;
     default:
       std::cerr << "Unidentified collision object type." << std::endl;

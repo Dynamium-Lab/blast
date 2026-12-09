@@ -647,7 +647,7 @@ inline real distance(const Capsule& capsule, const PointCloud& point_cloud) {
 #if TRACY_ACTIVE >= 1 && (GJK_ACTIVE == 1 || GJK_ACTIVE == 3)
   ZoneScopedN("Ericson GJK - box to box");
 #endif
-  Assert(point_cloud.size() > 0);
+  Assert(point_cloud.points.size() > 0);
 
   std::array<Vec3, 2> v1;
   v1[0] = capsule.p1;
@@ -655,7 +655,7 @@ inline real distance(const Capsule& capsule, const PointCloud& point_cloud) {
 
   auto local_point_cloud = apply_transformation(point_cloud, point_cloud.position, point_cloud.rotation);
 
-  return general_GJK(&v1[0], 2, &local_point_cloud.points[0], local_point_cloud.points.size());
+  return general_GJK(&v1[0], 2, &local_point_cloud.points[0], local_point_cloud.points.size()) - capsule.radius;
 }
 
 // note: Point cloud in global frame
