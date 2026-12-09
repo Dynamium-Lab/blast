@@ -148,7 +148,7 @@ struct Optimization {
   // violated zero-gradient constraint. Clearances are measured against the planning geometry (distance +
   // collision_buffer). See tighten_for_success_tolerance, solver_position_min, ext_collision_constraint_params.
   bool                                          pinned_tightening_active = false;
-  std::array<std::array<real, MAX_CAPSULES>, 2> pinned_col_clearance{};
+  std::array<std::vector<real>, 2>              pinned_col_clearance{}; // per external collision object: capsules, tool, payload (n_external_collision_objects)
   std::array<real, 2>                           pinned_self_clearance{};
   std::array<real, MAX_JOINTS>                  pinned_position_min{};                          // while pinned_tightening_active, the position bounds the solver
   std::array<real, MAX_JOINTS>                  pinned_position_max{};                          // enforces (read them through solver_position_min/max)

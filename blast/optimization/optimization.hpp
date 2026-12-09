@@ -98,7 +98,7 @@ inline void n_con(Optimization* opt) {
   if (opt->constraints.self_collisions)
     opt->constraints.n_constraints += n_points;
   if (opt->constraints.external_collisions)
-    opt->constraints.n_constraints += n_points * opt->manip._n_caps;
+    opt->constraints.n_constraints += n_points * n_external_collision_objects(opt->manip); // capsules, tool and payload objects
 
 
   for (auto& n: opt->constraints.n_extra_constraints)
@@ -160,8 +160,31 @@ struct ToleranceSnapshot {
   real                           tool_speed_max;
   std::array<real, MAX_CAPSULES> capsule_radius; // [0, manip._n_caps)
   real                           base_sphere_radius;
+  std::vector<CollisionObject>   tool_collision_model;
+  std::vector<CollisionObject>   payload_collision_model;
   World                          world;
 };
+
+/**
+ * @brief Grows a tool or payload collision object by `margin`, as tighten_for_success_tolerance grows the capsules.
+ * @note A point cloud has no thickness to grow: it keeps the true geometry, and the constraints take the margin off
+ *       its distances instead (attachment_tightening_margin).
+ */
+inline void grow_collision_object(CollisionObject& object, real margin) {
+  switch (object.type) {
+    case CollisionObjectType::sphere:
+      object.sphere.radius += margin;
+      break;
+    case CollisionObjectType::capsule:
+      object.capsule.radius += margin;
+      break;
+    case CollisionObjectType::box:
+      object.box.extents += Vec3(margin, margin, margin);
+      break;
+    default:
+      break;
+  }
+}
 
 /**
  * @brief The lower position bound the solver enforces on a joint, for every segment and sample: the
@@ -229,18 +252,19 @@ inline void clamp_to_bounds(Array& x, const Array& lower_bounds, const Array& up
  * @brief Sets the clearance targets of the first/last segment's collision constraints to what
  *        the pinned start/goal configuration achieves, capped at collision_buffer.
  *
- * Measured per capsule (external) and for self-collision, on the tightened geometry. Static
- * obstacles only. Why the endpoints need a target: docs/guides/constraints.md.
+ * Measured per external collision object (capsules, then tool and payload objects, see
+ * n_external_collision_objects) and for self-collision, on the tightened geometry. Static obstacles only. Why the endpoints need a target: docs/guides/constraints.md.
  */
 inline void set_pinned_col_clearances(Optimization* opt) {
   const real collision_buffer = opt->collision_buffer;
+  const int  n_objects        = n_external_collision_objects(opt->manip);
+  for (auto& clearances: opt->pinned_col_clearance)
+    clearances.assign((size_t) n_objects, collision_buffer);
   // Floor, as a fraction of collision_buffer: keeps tolerance / clearance finite for an endpoint at ~0 clearance.
   constexpr real min_target_fraction = (real) 0.01;
 
   if (!opt->constraints.external_collisions && !opt->constraints.self_collisions) {
     opt->pinned_self_clearance.fill(collision_buffer);
-    for (auto& clearances: opt->pinned_col_clearance)
-      clearances.fill(collision_buffer);
     return;
   }
   const real min_target = collision_buffer * min_target_fraction;
@@ -258,11 +282,9 @@ inline void set_pinned_col_clearances(Optimization* opt) {
     opt->pinned_self_clearance[endpoint_index] = opt->constraints.self_collisions
                                                          ? endpoint_target(min(get_internal_collisions(opt->manip, manip_data)))
                                                          : collision_buffer;
+    if (!opt->constraints.external_collisions)
+      continue; // collision_buffer, set above
     for (int capsule_id = 0; capsule_id < opt->manip._n_caps; capsule_id++) {
-      if (!opt->constraints.external_collisions) {
-        opt->pinned_col_clearance[endpoint_index][capsule_id] = collision_buffer;
-        continue;
-      }
       const auto& capsule          = manip_data.capsule_list[capsule_id];
       real        closest_distance = INF_REAL;
       for (const auto& box: opt->world.boxes)
@@ -272,6 +294,20 @@ inline void set_pinned_col_clearances(Optimization* opt) {
       for (const auto& sphere: opt->world.spheres)
         closest_distance = std::min(closest_distance, distance(capsule, sphere));
       opt->pinned_col_clearance[endpoint_index][capsule_id] = endpoint_target(closest_distance);
+    }
+    for (int object_id = opt->manip._n_caps; object_id < n_objects; object_id++) {
+      const auto& object           = attached_collision_object(opt->manip, manip_data, object_id);
+      real        closest_distance = INF_REAL;
+      for (const auto& box: opt->world.boxes)
+        closest_distance = std::min(closest_distance, distance_to_collision_object(box, object));
+      for (const auto& world_capsule: opt->world.capsules)
+        closest_distance = std::min(closest_distance, distance_to_collision_object(world_capsule, object));
+      for (const auto& sphere: opt->world.spheres)
+        closest_distance = std::min(closest_distance, distance_to_collision_object(sphere, object));
+      // the point-cloud margin of attachment_tightening_margin (pinned_tightening_active is only set after this)
+      if (object.type == CollisionObjectType::point_cloud)
+        closest_distance -= collision_buffer / 2;
+      opt->pinned_col_clearance[endpoint_index][object_id] = endpoint_target(closest_distance);
     }
   }
 }
@@ -301,7 +337,9 @@ inline ToleranceSnapshot tighten_for_success_tolerance(Optimization* opt) {
   snap.base_sphere_radius = opt->manip._base_sphere.radius;
   for (int i = 0; i < opt->manip._n_caps; i++)
     snap.capsule_radius[i] = opt->manip._collision_model[i].radius;
-  snap.world = opt->world;
+  snap.tool_collision_model    = opt->manip.tool.collision_model;
+  snap.payload_collision_model = opt->manip.payload.collision_model;
+  snap.world                   = opt->world;
 
   // Snapshot taken, nothing modified, so restore_from_tolerance() is a no-op.
   if (!opt->tighten_for_tolerance) {
@@ -372,6 +410,10 @@ inline ToleranceSnapshot tighten_for_success_tolerance(Optimization* opt) {
   for (int i = 0; i < opt->manip._n_caps; i++)
     opt->manip._collision_model[i].radius += half_collision_buffer;
   opt->manip._base_sphere.radius += half_collision_buffer;
+  for (auto& object: opt->manip.tool.collision_model)
+    grow_collision_object(object, half_collision_buffer);
+  for (auto& object: opt->manip.payload.collision_model)
+    grow_collision_object(object, half_collision_buffer);
 
   for (auto& box: opt->world.boxes)
     box.extents += Vec3(half_collision_buffer, half_collision_buffer, half_collision_buffer);
@@ -414,7 +456,9 @@ inline void restore_from_tolerance(Optimization* opt, const ToleranceSnapshot& s
   opt->manip._base_sphere.radius = snap.base_sphere_radius;
   for (int i = 0; i < opt->manip._n_caps; i++)
     opt->manip._collision_model[i].radius = snap.capsule_radius[i];
-  opt->world                    = snap.world;
+  opt->manip.tool.collision_model    = snap.tool_collision_model;
+  opt->manip.payload.collision_model = snap.payload_collision_model;
+  opt->world                         = snap.world;
   opt->collision_scale          = 1; // raw metres again outside the tightening window
   opt->pinned_tightening_active = false;
 }
@@ -681,9 +725,8 @@ inline void n_con_with_segments(Optimization* opt) {
     opt->constraints.n_constraints_per_segment += 1;
   if (opt->constraints.self_collisions)
     opt->constraints.n_constraints_per_segment += 1;
-  if (opt->constraints.external_collisions) {
-    opt->constraints.n_constraints_per_segment += opt->manip._n_caps;
-  }
+  if (opt->constraints.external_collisions)
+    opt->constraints.n_constraints_per_segment += n_external_collision_objects(opt->manip); // capsules, tool and payload objects
 
   opt->constraints.n_constraints = n_segments * opt->constraints.n_constraints_per_segment;
 }

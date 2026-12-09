@@ -639,7 +639,7 @@ inline real distance(const Sphere& sphere, const std::vector<Vec3>& point_cloud)
 #endif
   Assert(point_cloud.size() > 0);
 
-  return general_GJK(&sphere.center, 1, &point_cloud[0], point_cloud.size());
+  return general_GJK(&sphere.center, 1, &point_cloud[0], point_cloud.size()) - sphere.radius;
 }
 
 // note: Point cloud in local frame
@@ -1599,6 +1599,58 @@ inline real test_collisions_at_point(const CollisionObject& object, const World&
       return test_collisions_at_point(object.box, world, time, worst_d_object);
     case CollisionObjectType::point_cloud:
       return test_collisions_at_point(object.point_cloud, world, time, worst_d_object);
+    default:
+      Assert(false);
+      return INF_REAL;
+  }
+}
+
+/**
+ * @brief Signed distance between a world object (a box, capsule or sphere, as test_collisions_at_point reports it)
+ *        and a collision object.
+ * @note Both in the world frame; a point cloud's points too, with its pose left at the identity, as
+ *       compute_collision_model leaves it.
+ */
+template<typename WorldObject>
+inline host_fn real distance_to_collision_object(const WorldObject& world_object, const CollisionObject& object) {
+  switch (object.type) {
+    case CollisionObjectType::sphere:
+      return distance(world_object, object.sphere);
+    case CollisionObjectType::capsule:
+      return distance(object.capsule, world_object);
+    case CollisionObjectType::box:
+      if constexpr (std::is_same_v<WorldObject, Sphere>)
+        return distance(object.box, world_object); // only distance(Box, Sphere) exists
+      else
+        return distance(world_object, object.box);
+    case CollisionObjectType::point_cloud:
+      return distance(world_object, object.point_cloud.points);
+    default:
+      Assert(false);
+      return INF_REAL;
+  }
+}
+
+/** @brief Signed distance between a capsule and a collision object, both in the world frame (see distance_to_collision_object). */
+inline host_fn real distance(const Capsule& capsule, const CollisionObject& object) {
+  return distance_to_collision_object(capsule, object);
+}
+
+/**
+ * @brief Signed distance between a collision object and a world object of type box, capsule or sphere (the
+ *        witness test_collisions_at_point reports), both in the world frame.
+ */
+inline host_fn real distance(const CollisionObject& object, const CollisionObject& world_object) {
+  switch (world_object.type) {
+    case CollisionObjectType::box:
+      return distance_to_collision_object(world_object.box, object);
+    case CollisionObjectType::capsule:
+      return distance_to_collision_object(world_object.capsule, object);
+    case CollisionObjectType::sphere:
+      return distance_to_collision_object(world_object.sphere, object);
+    default:
+      Assert(false);
+      return INF_REAL;
   }
 }
 
