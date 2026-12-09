@@ -340,6 +340,75 @@ inline host_fn void Manipulator::set_capsules(const ManipulatorCapsules& capsule
   }
 }
 
+/** @brief Moves a sphere given in a local frame to the frame's parent: translation + rotation * local. */
+inline Sphere apply_transformation(const Sphere& sphere, const Vec3& translation, const Mat3& rotation) {
+  Sphere result;
+  result.center = translation + rotation * sphere.center;
+  result.radius = sphere.radius;
+  return result;
+}
+
+/** @brief Moves a capsule given in a local frame to the frame's parent: translation + rotation * local. */
+inline Capsule apply_transformation(const Capsule& capsule, const Vec3& translation, const Mat3& rotation) {
+  Capsule result;
+  result.p1     = translation + rotation * capsule.p1;
+  result.p2     = translation + rotation * capsule.p2;
+  result.radius = capsule.radius;
+  return result;
+}
+
+/** @brief Moves a box given in a local frame to the frame's parent: translation + rotation * local. */
+inline Box apply_transformation(const Box& box, const Vec3& translation, const Mat3& rotation) {
+  Box result;
+  result.center   = translation + rotation * box.center;
+  result.rotation = rotation * box.rotation;
+  result.extents  = box.extents;
+  return result;
+}
+
+/**
+ * @brief Moves the points of a point cloud: translation + rotation * point. The cloud's own position and rotation are
+ *        neither applied nor kept: the result has an identity pose. To place a cloud given in a frame, compose its
+ *        pose with the frame's first (see the CollisionObject overload).
+ */
+inline PointCloud apply_transformation(const PointCloud& point_cloud, const Vec3& translation, const Mat3& rotation) {
+  PointCloud result = point_cloud;
+  result.position   = {0, 0, 0};
+  result.rotation   = {1, 0, 0, 0, 1, 0, 0, 0, 1};
+  for (auto& pt: result.points) {
+    pt = translation + rotation * pt;
+  }
+  return result;
+}
+
+inline CollisionObject apply_transformation(const CollisionObject& object, const Vec3& translation, const Mat3& rotation) {
+  // emplace() constructs the active member before it is assigned
+  CollisionObject result;
+  switch (object.type) {
+    case CollisionObjectType::box:
+      result.emplace<Box>();
+      result.box = apply_transformation(object.box, translation, rotation);
+      break;
+    case CollisionObjectType::capsule:
+      result.emplace<Capsule>();
+      result.capsule = apply_transformation(object.capsule, translation, rotation);
+      break;
+    case CollisionObjectType::sphere:
+      result.emplace<Sphere>();
+      result.sphere = apply_transformation(object.sphere, translation, rotation);
+      break;
+    case CollisionObjectType::point_cloud:
+      result.emplace<PointCloud>();
+      // the cloud's own pose is relative to the frame: world = translation + rotation * (position + cloud_rotation * point)
+      result.point_cloud = apply_transformation(object.point_cloud, translation + rotation * object.point_cloud.position, rotation * object.point_cloud.rotation);
+      break;
+    default:
+      std::cerr << "Unidentified collision object type." << std::endl;
+      Assert(false);
+  }
+  return result;
+}
+
 inline void compute_collision_model(const Manipulator& manip, ManipulatorTempData& manip_data) {
   for (u32 i = 0; i < manip._n_caps; ++i) {
     manip_data.capsule_list[i] = {
@@ -348,25 +417,64 @@ inline void compute_collision_model(const Manipulator& manip, ManipulatorTempDat
             manip._collision_model[i].radius};
   }
 
+  // Tool and payload objects are given in the tool (payload) frame; forward_kinematics already placed that frame in
+  // tool_position/tool_rotation (payload_position/payload_rotation).
   if (manip.has_tool) {
-    Mat3 collision_model_global_rotation = manip_data.rotations_mult[manip.n_joints - 1] * manip_data.tool_rotation;
-    Vec3 collision_model_global_position = manip_data.tool_position + collision_model_global_rotation * manip.tool.collision_model.position;
-    for (int i = 0; i < manip.tool.collision_model.points.size(); i++) {
-      manip_data.tool_collision_model[i] = collision_model_global_position + collision_model_global_rotation * manip.tool.collision_model.points[i];
-    }
+    manip_data.tool_collision_model.resize(manip.tool.collision_model.size());
+    for (size_t i = 0; i < manip.tool.collision_model.size(); i++)
+      manip_data.tool_collision_model[i] = apply_transformation(manip.tool.collision_model[i], manip_data.tool_position, manip_data.tool_rotation);
   }
   if (manip.has_payload) {
-    Mat3 collision_model_global_rotation = manip_data.rotations_mult[manip.n_joints - 1] * manip_data.payload_rotation;
-    Vec3 collision_model_global_position = manip_data.payload_position + collision_model_global_rotation * manip.payload.collision_model.position;
-    for (int i = 0; i < manip.payload.collision_model.points.size(); i++) {
-      manip_data.payload_collision_model[i] = collision_model_global_position + collision_model_global_rotation * manip.payload.collision_model.points[i];
-    }
+    manip_data.payload_collision_model.resize(manip.payload.collision_model.size());
+    for (size_t i = 0; i < manip.payload.collision_model.size(); i++)
+      manip_data.payload_collision_model[i] = apply_transformation(manip.payload.collision_model[i], manip_data.payload_position, manip_data.payload_rotation);
   }
+}
+
+/**
+ * @brief Number of collision objects checked against the world: the capsules, then the tool's objects, then the
+ *        payload's, in this order (the order of the external-collision constraints).
+ */
+inline host_fn int n_external_collision_objects(const Manipulator& manip) {
+  int n_objects = manip._n_caps;
+  if (manip.has_tool)
+    n_objects += (int) manip.tool.collision_model.size();
+  if (manip.has_payload)
+    n_objects += (int) manip.payload.collision_model.size();
+  return n_objects;
+}
+
+/**
+ * @brief The world-frame collision object of index `object_id` in the order of n_external_collision_objects(),
+ *        for a tool or payload object (object_id >= manip._n_caps). Needs compute_collision_model() first.
+ */
+inline host_fn const CollisionObject& attached_collision_object(const Manipulator& manip, const ManipulatorTempData& manip_data, int object_id) {
+  const int attached_id = object_id - manip._n_caps;
+  Assert(attached_id >= 0);
+  const int n_tool = manip.has_tool ? (int) manip_data.tool_collision_model.size() : 0;
+  if (attached_id < n_tool)
+    return manip_data.tool_collision_model[attached_id];
+  Assert(manip.has_payload && attached_id - n_tool < (int) manip_data.payload_collision_model.size());
+  return manip_data.payload_collision_model[attached_id - n_tool];
+}
+
+// Whether capsule i is checked against the objects of an attachment, from its per-capsule flags (_collision_tool or
+// _collision_payload). Flags not sized for the capsules mean that no capsule is.
+inline host_fn bool collides_with_attachment(const Array& flags, const Manipulator& manip, int capsule_id) {
+  return flags.size == (u32) manip._n_caps && flags[capsule_id] != 0;
 }
 
 // todo: reformat for speed. ex: have a list of tuples that contain indices of collidable bodies
 inline Array get_internal_collisions(const Manipulator& manip, const ManipulatorTempData& temp) {
-  Array distances(manip._n_internal_collisions);
+  int n_distances = manip._n_internal_collisions;
+  for (int i = 0; i < manip._n_caps; ++i) {
+    if (manip.has_tool && collides_with_attachment(manip._collision_tool, manip, i))
+      n_distances += (int) temp.tool_collision_model.size();
+    if (manip.has_payload && collides_with_attachment(manip._collision_payload, manip, i))
+      n_distances += (int) temp.payload_collision_model.size();
+  }
+
+  Array distances(n_distances);
   int   idx = 0;
   for (int i = 0; i < manip._n_caps; ++i) {
     for (int j = i + 1; j < manip._n_caps; ++j) {
@@ -374,41 +482,54 @@ inline Array get_internal_collisions(const Manipulator& manip, const Manipulator
         distances[idx++] = distance(temp.capsule_list[i], temp.capsule_list[j]);
     }
   }
-  for (u32 i = 0; i < manip._n_caps; ++i) {
+  for (int i = 0; i < manip._n_caps; ++i) {
     if (manip._collision_base[i] != 0)
       distances[idx++] = distance(temp.capsule_list[i], manip._base_sphere);
-    // if (manip.has_tool && manip._collision_tool[i] != 0)
-    //   distances[idx++] = distance(temp.capsule_list[i], temp.tool_collision_model);
-    // if (manip.has_payload && manip._collision_payload[i] != 0)
-    //   distances[idx++] = distance(temp.capsule_list[i], temp.payload_collision_model);
   }
+
+  for (int i = 0; i < manip._n_caps; ++i) {
+    if (manip.has_tool && collides_with_attachment(manip._collision_tool, manip, i))
+      for (const auto& collision_object: temp.tool_collision_model)
+        distances[idx++] = distance(temp.capsule_list[i], collision_object);
+    if (manip.has_payload && collides_with_attachment(manip._collision_payload, manip, i))
+      for (const auto& collision_object: temp.payload_collision_model)
+        distances[idx++] = distance(temp.capsule_list[i], collision_object);
+  }
+  Assert(idx == n_distances);
+
   return distances;
 }
 
 // Attaches a new tool to the manipulator
 // Erases the current tool if there is one
-inline host_fn void Manipulator::set_tool(const Tool& new_tool) {
-  has_tool = true;
-  tool     = new_tool;
+inline host_fn void Manipulator::set_tool(const Tool& new_tool, const Array& collision_tool) {
+  Assert(collision_tool.size == 0 || collision_tool.size == (u32) _n_caps);
+  has_tool        = true;
+  tool            = new_tool;
+  _collision_tool = collision_tool;
 }
 
 // Attaches a new payload to the manipulator
 // Erases the current payload if there is one
-inline host_fn void Manipulator::set_payload(const Payload& new_payload) {
-  has_payload = true;
-  payload     = new_payload;
+inline host_fn void Manipulator::set_payload(const Payload& new_payload, const Array& collision_payload) {
+  Assert(collision_payload.size == 0 || collision_payload.size == (u32) _n_caps);
+  has_payload        = true;
+  payload            = new_payload;
+  _collision_payload = collision_payload;
 }
 
 // Remove the current tool from the manipulator
 inline host_fn void Manipulator::remove_tool() {
-  tool     = {};
-  has_tool = false;
+  tool            = {};
+  has_tool        = false;
+  _collision_tool = Array();
 }
 
 // Remove the current payload from the manipulator
 inline host_fn void Manipulator::remove_payload() {
-  has_payload = false;
-  payload     = {};
+  has_payload        = false;
+  payload            = {};
+  _collision_payload = Array();
 }
 
 inline host_fn real clamped_root(real slope, real h0, real h1) {

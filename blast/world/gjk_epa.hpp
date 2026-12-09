@@ -167,7 +167,7 @@ inline host_fn TwoPts GJK_get_local_points(const ComplexSimplex& simplex, Vec3 p
 
 //////////////////////////////////////////////////////////////////////////////////////////////////
 
-inline host_fn Vec3 GJK_get_support(Vec3* vertices, size_t count, Vec3 direction) {
+inline host_fn Vec3 GJK_get_support(const Vec3* vertices, size_t count, Vec3 direction) {
 #if TRACY_ACTIVE >= 2
   ZoneScoped;
 #endif
@@ -1084,7 +1084,7 @@ inline host_fn void GJK_solve_simplex4_Ericson(Simplex* simplex) {
   }
 }
 
-inline host_fn real solve_EPA(Simplex simplex, Vec3* v1, size_t count1, Vec3* v2, size_t count2) {
+inline host_fn real solve_EPA(Simplex simplex, const Vec3* v1, size_t count1, const Vec3* v2, size_t count2) {
 #if TRACY_ACTIVE >= 1 && (GJK_ACTIVE == 1 || GJK_ACTIVE == 3)
   ZoneScopedN("Ericson EPA");
 #endif
@@ -1234,7 +1234,7 @@ inline host_fn real solve_EPA(Simplex simplex, Vec3* v1, size_t count1, Vec3* v2
   return -std::abs(min_dist);
 }
 
-inline host_fn real general_GJK(Vec3* set1, size_t count1, Vec3* set2, size_t count2) {
+inline host_fn real general_GJK(const Vec3* set1, size_t count1, const Vec3* set2, size_t count2) {
   // Implemented from the basic algorithm described in Collision Detection manual by Ericson.
 
   // 1. Initializing simplex to a point from a random direction

@@ -86,17 +86,137 @@ enum class CollisionObjectType {
   sphere,
   capsule,
   aabb,
+  point_cloud,
   door,
 };
-struct CollisionEntities {
-  CollisionObjectType other_object_type = CollisionObjectType::box;
+
+struct CollisionObject {
+  CollisionObjectType type = CollisionObjectType::box;
+
   union {
-    Box     box{};
-    Sphere  sphere;
-    Capsule capsule;
+    Box        box;
+    Sphere     sphere;
+    Capsule    capsule;
+    PointCloud point_cloud;
   };
 
-  int point_in_segment = 0;
+  CollisionObject() : box{} {}
+
+  ~CollisionObject() {
+    destroy_active();
+  }
+
+  CollisionObject(const CollisionObject& other) : type(other.type) {
+    copy_construct(other);
+  }
+
+  CollisionObject& operator=(const CollisionObject& other) {
+    if (this == &other)
+      return *this;
+
+    if (type == other.type) {
+      switch (type) {
+        case CollisionObjectType::box:
+          box = other.box;
+          break;
+        case CollisionObjectType::sphere:
+          sphere = other.sphere;
+          break;
+        case CollisionObjectType::capsule:
+          capsule = other.capsule;
+          break;
+        case CollisionObjectType::point_cloud:
+          point_cloud = other.point_cloud;
+          break;
+        default:
+          break;
+      }
+    } else {
+      destroy_active();
+      type = other.type;
+      copy_construct(other);
+    }
+
+    return *this;
+  }
+
+  template<typename T>
+  void emplace() {
+    destroy_active();
+
+    if constexpr (std::is_same_v<T, Box>) {
+      new (&box) Box{};
+      type = CollisionObjectType::box;
+    } else if constexpr (std::is_same_v<T, Sphere>) {
+      new (&sphere) Sphere{};
+      type = CollisionObjectType::sphere;
+    } else if constexpr (std::is_same_v<T, Capsule>) {
+      new (&capsule) Capsule{};
+      type = CollisionObjectType::capsule;
+    } else if constexpr (std::is_same_v<T, PointCloud>) {
+      new (&point_cloud) PointCloud{};
+      type = CollisionObjectType::point_cloud;
+    }
+  }
+
+  const void* get() const {
+    switch (type) {
+      case CollisionObjectType::box:
+        return &box;
+      case CollisionObjectType::sphere:
+        return &sphere;
+      case CollisionObjectType::capsule:
+        return &capsule;
+      case CollisionObjectType::point_cloud:
+        return &point_cloud;
+      default:
+        return nullptr;
+    }
+  }
+
+  private:
+  void destroy_active() {
+    switch (type) {
+      case CollisionObjectType::box:
+        box.~Box();
+        break;
+      case CollisionObjectType::sphere:
+        sphere.~Sphere();
+        break;
+      case CollisionObjectType::capsule:
+        capsule.~Capsule();
+        break;
+      case CollisionObjectType::point_cloud:
+        point_cloud.~PointCloud();
+        break;
+      default:
+        break;
+    }
+  }
+
+  void copy_construct(const CollisionObject& other) {
+    switch (type) {
+      case CollisionObjectType::box:
+        new (&box) Box(other.box);
+        break;
+      case CollisionObjectType::sphere:
+        new (&sphere) Sphere(other.sphere);
+        break;
+      case CollisionObjectType::capsule:
+        new (&capsule) Capsule(other.capsule);
+        break;
+      case CollisionObjectType::point_cloud:
+        new (&point_cloud) PointCloud(other.point_cloud);
+        break;
+      default:
+        break;
+    }
+  }
+};
+
+struct CollisionWitness {
+  CollisionObject other_object;
+  int             point_in_segment = 0;
 };
 
 struct AxisAlignedBoundingBox {

@@ -149,6 +149,41 @@ inline host_fn bool is_close(const PointCloud& point_cloud1, const PointCloud& p
   return true;
 }
 
+inline host_fn bool is_close(const CollisionObject& collision_object1, const CollisionObject& collision_object2, real eps) {
+  if (collision_object1.type != collision_object2.type)
+    return false;
+  switch (collision_object1.type) {
+    case CollisionObjectType::box:
+      if (!is_close(collision_object1.box, collision_object2.box, eps))
+        return false;
+      break;
+    case CollisionObjectType::capsule:
+      if (!is_close(collision_object1.capsule, collision_object2.capsule, eps))
+        return false;
+      break;
+    case CollisionObjectType::sphere:
+      if (!is_close(collision_object1.sphere, collision_object2.sphere, eps))
+        return false;
+      break;
+    case CollisionObjectType::point_cloud:
+      if (!is_close(collision_object1.point_cloud, collision_object2.point_cloud, eps))
+        return false;
+      break;
+  }
+
+  return true;
+}
+
+inline host_fn bool is_close(const CollisionWitness& collision_witness1, const CollisionWitness& collision_witness2, real eps) {
+  if (collision_witness1.point_in_segment != collision_witness2.point_in_segment)
+    return false;
+  if (!is_close(collision_witness1.other_object, collision_witness2.other_object, eps)) {
+    return false;
+  }
+
+  return true;
+}
+
 inline host_fn bool is_close(const Tool& tool1, const Tool& tool2, real eps) {
   if (!is_close(tool1.cog_offset, tool2.cog_offset, eps))
     return false;

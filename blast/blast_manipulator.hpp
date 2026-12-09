@@ -103,7 +103,9 @@ struct ManipulatorCapsules {
  * @var mass            Payload mass.
  * @var inertia_tensor  Payload inertia tensor.
  * @var cog_offset      Payload center of mass offset in local frame.
- * @var collision_model Point cloud collision model for the payload.
+ * @var collision_model Collision objects of the payload (spheres, capsules, boxes or point clouds), given in the payload frame.
+ *                       Each one adds an external-collision constraint per segment (or point), after the capsules' and the
+ *                       tool's, see n_external_collision_objects().
  */
 struct Payload {
   Vec3 position = {0, 0, 0};
@@ -112,7 +114,7 @@ struct Payload {
   Mat3 inertia_tensor;
   Vec3 cog_offset = {0, 0, 0}; // center of gravity offset
 
-  PointCloud collision_model;
+  std::vector<CollisionObject> collision_model;
 };
 
 /**
@@ -124,7 +126,9 @@ struct Payload {
  * @var mass            Tool mass.
  * @var inertia_tensor  Tool inertia tensor.
  * @var cog_position    Tool center of mass position in local frame.
- * @var collision_model Point cloud collision model for the tool.
+ * @var collision_model Collision objects of the tool (spheres, capsules, boxes or point clouds), given in the tool frame.
+ *                       Each one adds an external-collision constraint per segment (or point), after the capsules' and the
+ *                       tool's, see n_external_collision_objects().
  */
 struct Tool {
   Vec3 position             = {0, 0, 0};
@@ -135,7 +139,7 @@ struct Tool {
   Mat3 inertia_tensor;
   Vec3 cog_offset = {0, 0, 0}; // center of gravity offset
 
-  PointCloud collision_model;
+  std::vector<CollisionObject> collision_model;
 };
 
 struct ManipulatorTempData {
@@ -149,14 +153,14 @@ struct ManipulatorTempData {
   // tool
   Vec3 tool_position;
   Mat3 tool_rotation;
-  // Not using PointCloud since positions and rotations are precomputed, avoiding repeated transformations.
-  std::vector<Vec3> tool_collision_model;
+  // note: positions and rotations are precomputed, avoiding repeated transformations.
+  std::vector<CollisionObject> tool_collision_model;
 
   // payload
   Vec3 payload_position;
   Mat3 payload_rotation;
-  // Not using PointCloud since positions and rotations are precomputed, avoiding repeated transformations.
-  std::vector<Vec3> payload_collision_model;
+  // note: positions and rotations are precomputed, avoiding repeated transformations.
+  std::vector<CollisionObject> payload_collision_model;
 };
 
 /**
@@ -252,16 +256,20 @@ struct Manipulator {
 
   /**
    * @brief Set a tool to this manipulator.
-   * @param tool  Tool structure and geometry.
+   * @param tool            Tool structure and geometry.
+   * @param collision_tool  Per capsule, nonzero if the capsule is checked against the tool's collision objects
+   *                        (self-collisions). Empty (the default) or one entry per capsule; empty checks none.
    */
-  host_fn void set_tool(const Tool& tool);
+  host_fn void set_tool(const Tool& tool, const Array& collision_tool = {});
   host_fn void remove_tool();
 
   /**
    * @brief Set a payload to this manipulator.
-   * @param payload Payload structure and geometry
+   * @param payload            Payload structure and geometry
+   * @param collision_payload  Per capsule, nonzero if the capsule is checked against the payload's collision objects
+   *                           (self-collisions). Empty (the default) or one entry per capsule; empty checks none.
    */
-  host_fn void set_payload(const Payload& payload);
+  host_fn void set_payload(const Payload& payload, const Array& collision_payload = {});
   host_fn void remove_payload();
 
   /**
