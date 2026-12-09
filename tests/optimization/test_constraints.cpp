@@ -523,8 +523,8 @@ TEST_CASE("compute_collision_model keeps the pose of a point cloud inside the to
 
 TEST_CASE("distance(Capsule, PointCloud) is the signed distance: the capsule radius is taken off", "[World][Distance]") {
   PointCloud cloud;
-  cloud.position = {0, 0, 0};
-  cloud.points   = {Vec3{1, 0, 0}, Vec3{1, 1, 0}, Vec3{1, 0, 1}, Vec3{1, 1, 1}};
+  cloud.position        = {0, 0, 0};
+  cloud.points          = {Vec3{1, 0, 0}, Vec3{1, 1, 0}, Vec3{1, 0, 1}, Vec3{1, 1, 1}};
   const Capsule capsule = {Vec3{0, 0, 0}, Vec3{0, 1, 1}, (real) 0.25};
   CHECK(distance(capsule, cloud) == Approx(0.75).margin(value_tolerance)); // 1 from the face, minus the radius
   CHECK(distance(capsule, cloud) == Approx(distance(capsule, cloud.points)).margin(value_tolerance));
